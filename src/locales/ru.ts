@@ -146,6 +146,35 @@ const ru: Strings = {
   playedOverAYear: "Запускалась больше года назад",
   minutesPlayed: (n: number) => `${n} мин в игре`,
   hoursPlayed: (n: number) => `${n} ч в игре`,
+
+  topBarSection: "Верхняя панель",
+  showNetworkLabel: "Состояние сети",
+  showNetworkDesc: "Показывает в панели PS5, подключена ли консоль к сети.",
+  showDownloadsLabel: "Загрузки",
+  showDownloadsDesc: "Показывает активные загрузки и их прогресс на верхней панели.",
+  showNotificationsLabel: "Уведомления",
+  showNotificationsDesc: "Показывает число непрочитанных уведомлений на верхней панели.",
+  showFriendsLabel: "Друзья в сети",
+  showFriendsDesc: "Показывает, сколько друзей сейчас в сети.",
+  networkOnline: "В сети",
+  networkOffline: "Не в сети",
+  downloadProgress: (pct: number) => `Загружено ${pct}%`,
+  notifications: "Уведомления",
+  friendsOnline: (n: number) =>
+    n === 1 ? "1 друг в сети" : n >= 2 && n <= 4 ? `${n} друга в сети` : `${n} друзей в сети`,
+  friendsPlaying: (n: number) =>
+    n === 1 ? "1 друг играет" : n >= 2 && n <= 4 ? `${n} друга играют` : `${n} друзей играют`,
+  seeAll: "Показать все",
+  searchLibrary: "Поиск в этом списке",
+  sortPlaytime: "Сортировка: время игры",
+  sortSize: "Сортировка: размер",
+  cardHltbOffline: "HowLongToBeat недоступен",
+  diagnosticsSection: "Диагностика",
+  diagMissing: (list: string) => `Модули Steam не найдены: ${list}`,
+  diagAllGood: "Все модули Steam найдены.",
+  diagCopy: "Копировать отладочную информацию",
+  diagCopied: "Отладочная информация скопирована",
+  diagRecheck: "Проверить модули Steam снова",
 };
 
 export default ru;

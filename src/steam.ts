@@ -1,7 +1,7 @@
 import { Navigation, Router, findModuleByExport, showContextMenu } from "@decky/ui";
 import { createElement } from "react";
 
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 
 /** The subset of Steam's SteamAppOverview this plugin reads. */
 export interface App {
@@ -58,6 +58,24 @@ export function openStore(path = "") {
   Navigation.NavigateToSteamWeb(STORE_URL + path);
 }
 
+/**
+ * Settings → Internet, from the WiFi glyph in the PS5 top bar. The window navigator knows every
+ * settings section by name, so it avoids guessing the route ("/settings/<section>") whose casing
+ * has moved around between client versions. Falls back to the route for clients without it.
+ */
+export function openNetworkSettings() {
+  try {
+    const navigator = Router.WindowStore?.GamepadUIMainWindowInstance?.m_Navigator;
+    if (typeof navigator?.Settings === "function") {
+      navigator.Settings("Internet");
+      return;
+    }
+  } catch (e) {
+    console.error("[ps5-dashboard] network settings navigator failed", e);
+  }
+  Navigation.Navigate(`${ROUTES.settings}/internet`);
+}
+
 function apps(collectionId: string): App[] {
   try {
     return [...(collectionStore.GetCollection(collectionId)?.visibleApps ?? [])];
@@ -67,7 +85,10 @@ function apps(collectionId: string): App[] {
 }
 
 export const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0);
-export const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, undefined, { sensitivity: "base" });
+export const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, locale, { sensitivity: "base" });
+export const byPlaytime = (a: App, b: App) =>
+  (b.minutes_playtime_forever ?? 0) - (a.minutes_playtime_forever ?? 0) || byName(a, b);
+export const bySize = (a: App, b: App) => Number(b.size_on_disk ?? 0) - Number(a.size_on_disk ?? 0) || byName(a, b);
 
 export function recentApps(limit: number): App[] {
   let list: App[] = [];

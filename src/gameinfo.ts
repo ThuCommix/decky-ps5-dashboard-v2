@@ -1,6 +1,7 @@
 import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 
+import { locale } from "./i18n";
 import { currentSettings } from "./settings";
 import { APP_TYPE_SHORTCUT, App } from "./steam";
 
@@ -15,6 +16,18 @@ export interface HltbTimes {
   full: number;
 }
 
+/** What the backend reports: a match, a clean miss, or a lookup that could not run (network). */
+type HltbResponse =
+  | { state: "ok"; times: HltbTimes }
+  | { state: "not_found" }
+  | { state: "error" };
+
+/** The card cares about the times (if any) and whether the failure was the network. */
+export interface HltbOutcome {
+  times: HltbTimes | null;
+  error: boolean;
+}
+
 export interface Achievements {
   done: number;
   total: number;
@@ -25,22 +38,35 @@ export interface Achievements {
 /** Loading, a result, or nothing to show (not found, turned off, or no achievements). */
 export type Loadable<T> = { state: "loading" } | { state: "done"; value: T | null };
 
-const fetchHltb = callable<[appid: number, name: string], HltbTimes | null>("hltb_times");
+const fetchHltb = callable<[appid: number, name: string], HltbResponse>("hltb_times");
 
 /** One lookup per game per session; the backend also keeps a week-long cache on disk. */
-const hltbCache = new Map<number, Promise<HltbTimes | null>>();
+const hltbCache = new Map<number, Promise<HltbOutcome>>();
 /** Achievements change while you play, so they're only kept for a few minutes. */
 const ACHIEVEMENTS_TTL_MS = 5 * 60 * 1000;
 const achievementsCache = new Map<number, { at: number; p: Promise<Achievements | null> }>();
 
-function hltbFor(app: App): Promise<HltbTimes | null> {
+/** Tolerates an older backend that returned the times object directly. */
+function toOutcome(response: HltbResponse | HltbTimes | null | undefined): HltbOutcome {
+  if (!response || typeof response !== "object") return { times: null, error: false };
+  if ("state" in response) {
+    if (response.state === "error") return { times: null, error: true };
+    if (response.state === "ok") return { times: response.times ?? null, error: false };
+    return { times: null, error: false };
+  }
+  return { times: response as HltbTimes, error: false };
+}
+
+function hltbFor(app: App): Promise<HltbOutcome> {
   let p = hltbCache.get(app.appid);
   if (!p) {
-    p = fetchHltb(app.appid, app.display_name).catch(() => null);
+    p = fetchHltb(app.appid, app.display_name)
+      .then(toOutcome)
+      .catch(() => ({ times: null, error: true }));
     hltbCache.set(app.appid, p);
-    // A miss may have been a network hiccup: let a later visit try again (the backend caches real misses).
+    // A network failure may be a hiccup: let a later visit try again (the backend caches real misses).
     p.then((r) => {
-      if (!r) hltbCache.delete(app.appid);
+      if (r.error) hltbCache.delete(app.appid);
     });
   }
   return p;
@@ -93,7 +119,7 @@ function useDelayed<T>(app: App | undefined, delayMs: number, load: ((app: App) 
   return value;
 }
 
-export function useHltb(app: App | undefined): Loadable<HltbTimes> {
+export function useHltb(app: App | undefined): Loadable<HltbOutcome> {
   return useDelayed(app, 450, currentSettings().hltb ? hltbFor : null);
 }
 
@@ -148,15 +174,36 @@ export function bestPlaytime(app: App | undefined, loaded: Loadable<Playtime>): 
   return app ? (app.minutes_playtime_forever ?? 0) * 60 : 0;
 }
 
-/** "45 min", "12 h", "12½ h". */
+/** Cached per unit: formatDuration runs on every render of several cards. */
+const durationFormats = new Map<string, Intl.NumberFormat>();
+
+/** "45 min", "12 h", "12.5 h" in the Steam UI language's own number and unit style. */
 export function formatDuration(seconds: number): string {
-  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
-  const halves = Math.round(seconds / 1800);
-  const whole = Math.floor(halves / 2);
-  return halves % 2 ? `${whole}½ h` : `${whole} h`;
+  const unit = seconds < 3600 ? "minute" : "hour";
+  const value = seconds < 3600 ? Math.max(1, Math.round(seconds / 60)) : Math.round((seconds / 3600) * 2) / 2;
+  let format = durationFormats.get(unit);
+  if (!format) {
+    try {
+      format = new Intl.NumberFormat(locale, {
+        style: "unit",
+        unit,
+        unitDisplay: "short",
+        maximumFractionDigits: 1,
+      });
+    } catch {
+      // Very old clients without unit formatting: keep the plain fallback.
+      return `${value} ${unit === "hour" ? "h" : "min"}`;
+    }
+    durationFormats.set(unit, format);
+  }
+  try {
+    return format.format(value);
+  } catch {
+    return `${value} ${unit === "hour" ? "h" : "min"}`;
+  }
 }
 
-/** "77,8 GB" in the user's number format. */
+/** "77,8 GB" in the user's (Steam's) number format. */
 export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -165,5 +212,5 @@ export function formatBytes(bytes: number): string {
     n /= 1024;
     i++;
   }
-  return `${n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 1 : 0 })} ${units[i]}`;
+  return `${n.toLocaleString(locale, { maximumFractionDigits: n < 10 ? 1 : 0 })} ${units[i]}`;
 }

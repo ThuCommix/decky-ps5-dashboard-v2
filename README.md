@@ -22,7 +22,10 @@ A [Decky Loader](https://decky.xyz) plugin for the Steam Deck and other handheld
   recent games, and the Game Library at the end. The selected game stays big on the left with its name beside it,
   while its key art fills the whole screen.
 - **Game info, PS5 style.** The game's logo, when you last played it and for how long, a white **Play** button and a
-  round **⋯** button for the game's options.
+  round **⋯** button for the game's options. Friends playing that game are counted on the same line.
+- **A full status bar.** Network status, active download progress, unread notifications, online friends, battery and
+  the clock sit in the PS5 top bar — the things Steam's own bar used to show. The bell opens Steam's notifications
+  and the friends icon opens its Friends tab.
 - **Info cards under Play:**
   - **Time to beat** from [HowLongToBeat](https://howlongtobeat.com): Story, + Extras and 100%, with a bar showing how
     far into the story your playtime gets you.
@@ -37,8 +40,10 @@ A [Decky Loader](https://decky.xyz) plugin for the Steam Deck and other handheld
 - **Games and Media tabs.** Switch with **L1 / R1**, like on the PS5. Search, Settings, Power and your profile sit in
   the top-right corner.
 - **Game Library.** A grid of square tiles with filter pills along the top: Playable, Your Collection, Apps,
-  Favorites, Non-Steam and your own collections, sorted by Recent or A–Z.
+  Favorites, Non-Steam and your own collections. Search the current view, sort by Recent, A–Z, playtime or size, and
+  the plugin remembers both between visits.
 - **Lower rows.** Scroll down for Favorites, Installed and Shortcuts. The game art dims to PlayStation navy as you go.
+  Each of the first two ends with a **See all** tile that opens the full collection in the Game Library.
 - **PS5 colors everywhere.** Repaints Steam's own blues, greens and slate greys with PlayStation blue and the PS5's
   deep, cool greys: menus, buttons, toggles and pages, not just the plugin's screens.
 - **Control Center-style menus.** The Steam menu, Quick Access and option menus (such as Power) get a dark rounded
@@ -51,6 +56,8 @@ A [Decky Loader](https://decky.xyz) plugin for the Steam Deck and other handheld
   French, German, Italian, Polish, Russian, Ukrainian, Turkish, Japanese, Korean and Simplified and Traditional
   Chinese. Any other Steam language gets English. Translations live in `src/locales/`, one file per language, and
   improvements are welcome.
+- **Diagnostics.** The plugin panel shows which of Steam's class modules the current client didn't provide, with a
+  copyable debug report — useful when a Steam update changes something the theme relies on.
 
 ## What this fork adds
 
@@ -70,6 +77,15 @@ is here; on top of it this fork adds:
   The space it reserved now goes to the layout, and Steam's own pages keep their bar.
 - **Correct playtime for non-Steam games.** Non-Steam shortcuts now show their real accumulated playtime instead of
   the 0 that Steam's library overview reports for them.
+- **A complete top bar.** Network status, active download progress, unread notifications and online friends sit
+  beside the clock and battery, with a toggle for each; the bell opens Steam's notifications and the friends icon
+  opens its Friends tab. The game info also counts friends playing the selected game.
+- **Home that remembers.** Coming back to Home restores the selected game, the running game sits first, and the
+  Favorites/Installed rows end with a **See all** tile. The rows refresh when Steam's collections change.
+- **Library search and order.** Search the current view and sort by Recent, A–Z, playtime or size; the plugin
+  remembers both. Library duration, size and clock formatting follow Steam's language.
+- **Diagnostics.** The panel shows any Steam class modules the current client didn't provide, with a copyable debug
+  report for issue reports.
 
 ## Screenshots
 
@@ -133,6 +149,10 @@ Everything lives in the plugin panel in Quick Access. Settings are saved to
 | Clean home screen | Hides What's New, Friends and Recommended on Steam's own home | Off |
 | Hide bottom bar | Hides the controller button hints (A, B, X, Y) at the bottom of the screen | Off |
 | Hide Steam's top bar | Keeps Steam's own top bar (search, clock, WiFi, battery, avatar) off the PS5 screens, and moves our layout up into that space | On |
+| Network status | Shows the online / wired / offline glyph in the PS5 top bar | On |
+| Downloads | Shows the active download and its progress in the top bar | On |
+| Notifications | Shows the unread notification count; opens Steam's notification tray | On |
+| Online friends | Shows how many friends are online; opens Steam's Friends tab | On |
 | PlayStation-style font | Uses SST if installed, otherwise Noto Sans | On |
 
 ## Performance

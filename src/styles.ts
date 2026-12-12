@@ -29,31 +29,49 @@ export const PS5_CSS = `
 /* ---------- top: Games / Media on the left (L1 / R1), icons on the right ---------- */
 .psd-tabbar {
   position: absolute; top: var(--psd-topbar, 46px); left: 4vw; z-index: 4; height: 5.4vh;
-  display: flex; align-items: center; gap: 3.2vh; font-size: 2.7vh;
+  display: flex; align-items: center; gap: 3.4vh; font-size: 2.8vh;
 }
 .psd-tab {
   display: flex; align-items: center; gap: 1vh;
-  font-weight: 400; color: rgba(255,255,255,0.55); text-shadow: 0 1px 6px rgba(0,0,0,0.6);
+  font-weight: 400; color: rgba(255,255,255,0.6); text-shadow: 0 1px 6px rgba(0,0,0,0.6);
   transition: color 150ms ease;
 }
-.psd-tab-active { color: #fff; font-weight: 600; }
+.psd-tab-active { color: #fff; font-weight: 700; }
 .psd-bumper {
-  padding: 0.2vh 0.8vh; border-radius: 0.6vh; background: rgba(255,255,255,0.16);
-  font-size: 1.4vh; font-weight: 700; opacity: 0.85;
+  padding: 0.2vh 0.8vh; border-radius: 0.6vh; background: rgba(255,255,255,0.12);
+  font-size: 1.4vh; font-weight: 700; opacity: 0.7;
 }
 .psd-topicons {
   position: absolute; top: calc(var(--psd-topbar, 46px) - 1vh); right: 4vw; z-index: 4;
-  display: flex; align-items: center; gap: 1.6vh;
+  display: flex; align-items: center; gap: 1.8vh;
 }
+/*
+ * PS5 top bar: bare white glyphs floating on the art — no discs at rest. Focus is the console's
+ * highlight instead: a white squircle with a black glyph and a soft white shadow (Steam's own focus
+ * ring is off). Only the profile picture keeps its round shape; it gets a white ring when focused.
+ */
 .psd-icon-button {
-  position: relative; width: 4.8vh; height: 4.8vh; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; font-size: 2.5vh;
-  color: #fff; background: rgba(255,255,255,0.08);
-  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  position: relative; width: 4.8vh; height: 4.8vh; border-radius: 1.15vh;
+  display: flex; align-items: center; justify-content: center; font-size: 2.75vh;
+  color: #fff; background: transparent;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
 }
-.psd-icon-button svg { display: block; }
-.psd-icon-button.psd-focused { background: #fff; color: #000; box-shadow: var(--psd-cglow); }
-.psd-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.psd-icon-button svg { display: block; filter: drop-shadow(0 0.12vh 0.28vh rgba(0,0,0,0.55)); }
+.psd-icon-button.psd-focused {
+  background: #fff; color: #000; transform: scale(1.06);
+  box-shadow: 0 0 0.9vh rgba(255,255,255,0.35);
+}
+.psd-icon-button.psd-focused svg { filter: none; }
+.psd-avatar {
+  width: 3.6vh; height: 3.6vh; border-radius: 50%; object-fit: cover;
+  box-shadow: 0 0 0 0.18vh rgba(255,255,255,0.18);
+}
+.psd-icon-button:has(.psd-avatar).psd-focused {
+  background: transparent; color: #fff; box-shadow: none;
+}
+.psd-icon-button:has(.psd-avatar).psd-focused .psd-avatar {
+  box-shadow: 0 0 0 0.28vh #fff, 0 0 1.2vh rgba(255,255,255,0.45);
+}
 .psd-icon-label {
   position: absolute; top: calc(100% + 0.6vh); right: 0; white-space: nowrap;
   font-size: 1.5vh; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.8);
@@ -62,29 +80,33 @@ export const PS5_CSS = `
 }
 .psd-icon-button.psd-focused .psd-icon-label { opacity: 1; }
 .psd-clock {
-  color: #fff; font-size: 2.4vh; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+  color: #fff; font-size: 2.3vh; font-weight: 500; letter-spacing: 0.015em; white-space: nowrap;
   font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,0.6); align-self: center;
+  margin-left: 0.7vh;
 }
 /* PS5-style battery: a vertical white outlined cell with a proportional fill (bottom-up), a
    terminal on top, and a bolt while on AC. Shown (non-focusable) between the avatar and the clock.
    Low charge tints fill + outline: yellow at 11–20%, red at 0–10%. */
 .psd-battery {
-  display: inline-flex; align-items: center; gap: 0.7vh; align-self: center;
+  display: inline-flex; align-items: center; gap: 0.55vh; align-self: center;
   white-space: nowrap; color: #fff;
 }
+/* Sized to the bare top-bar glyphs (2.75vh) now that there is no disc around it: the cell is a
+   touch taller than they are and the percentage a touch smaller than the clock, so the status
+   corner does not read as one oversized object. */
 .psd-battery-icon {
-  position: relative; width: 2vh; height: 3.4vh; padding: 0.16vh;
-  border: 0.2vh solid rgba(255,255,255,0.9); border-radius: 0.45vh;
+  position: relative; width: 1.6vh; height: 2.7vh; padding: 0.13vh;
+  border: 0.17vh solid rgba(255,255,255,0.9); border-radius: 0.36vh;
   display: flex; align-items: flex-end;
 }
 /* The terminal nub on the top edge of the cell. */
 .psd-battery-icon::after {
-  content: ""; position: absolute; top: -0.52vh; left: 50%; transform: translateX(-50%);
-  width: 1.1vh; height: 0.34vh; border-radius: 0.2vh 0.2vh 0 0;
+  content: ""; position: absolute; top: -0.42vh; left: 50%; transform: translateX(-50%);
+  width: 0.9vh; height: 0.26vh; border-radius: 0.16vh 0.16vh 0 0;
   background: rgba(255,255,255,0.9);
 }
 .psd-battery-fill {
-  width: 100%; border-radius: 0.2vh; background: #fff;
+  width: 100%; border-radius: 0.16vh; background: #fff;
   transition: height 300ms ease;
 }
 /* 11–20%: yellow tint. 0–10%: red tint. Fill, outline and nub pick up the color. */
@@ -96,11 +118,27 @@ export const PS5_CSS = `
 .psd-battery-critical .psd-battery-fill { background: #ff453a; }
 .psd-battery-unknown .psd-battery-fill { opacity: 0.25; }
 .psd-battery-pct {
-  font-size: 2vh; font-weight: 600; letter-spacing: 0.02em;
+  font-size: 1.8vh; font-weight: 600; letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0,0,0,0.6);
 }
-.psd-battery-bolt { font-size: 2.2vh; line-height: 1; }
+.psd-battery-bolt { font-size: 1.9vh; line-height: 1; }
 .psd-battery-bolt svg { display: block; }
+/* Small counts on the top-bar icon buttons (unread notifications, friends online). */
+.psd-icon-badge {
+  position: absolute; top: -0.25vh; right: -0.25vh; min-width: 1.9vh; height: 1.9vh; padding: 0 0.45vh;
+  border-radius: 999px; background: var(--psd-ca); color: #fff;
+  font-size: 1.2vh; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 0.22vh rgba(4, 6, 12, 0.8);
+}
+/* WiFi / ethernet is a bare glyph like the rest of the PS5 bar now that it is selectable
+   (Settings → Internet); red when offline, like Steam's own bar. */
+.psd-network-button { font-size: 2.75vh; }
+.psd-network-button.psd-offline { color: #ff6b60; }
+.psd-download { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.psd-download svg { font-size: 2.15vh; }
+.psd-download-pct { margin-top: 0.15vh; font-size: 1.1vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+.psd-download-paused { opacity: 0.55; }
 
 /* ---------- background art ---------- */
 .psd-backdrop { position: absolute; inset: 0; }
@@ -410,6 +448,11 @@ export const PS5_CSS = `
 .psd-chip.psd-focused { background: #fff; color: #000; box-shadow: var(--psd-cglow); }
 .psd-chip-icon { display: flex; font-size: 2.5vh; }
 .psd-chip-sep { flex: 0 0 auto; width: 1px; height: 3.4vh; background: rgba(255,255,255,0.18); }
+/* Library search. It's Steam's own TextField so the on-screen keyboard opens for it in Game Mode. */
+.psd-lib-search { flex: 0 0 auto; padding: 0 4vw 1vh 0.6vh; max-width: 68vh; }
+.psd-lib-search input {
+  color: #fff; background: rgba(255,255,255,0.08); border-radius: var(--psd-cr);
+}
 .psd-lib-head { flex: 0 0 auto; padding: 0.6vh 0 0.6vh 0.6vh; font-size: 2.2vh; font-weight: 500; }
 .psd-lib-count { margin-left: 0.6vh; font-weight: 400; opacity: 0.6; }
 .psd-lib-empty { padding: 2vh 0.6vh; font-size: 2vh; opacity: 0.6; }

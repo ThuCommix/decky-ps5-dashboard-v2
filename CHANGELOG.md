@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.13.0
+
+- **Quick Access and the Steam menu reach the top again.** Steam reserves the top bar's height at the top
+  of both menus (`--basicui-header-height`, 40px fallback) — with the bar hidden that was an empty strip and
+  the menus started ~40px down. The variable is zeroed while a PS5 screen is showing, for both the embedded
+  and the separate menu windows, so the panels start at the screen's top edge. Their own bottom reserve above
+  the button hints stays. Steam's own pages are untouched.
+- **The WiFi glyph is a button.** It sits in the same round button as the other top-bar icons and opens
+  Settings → Internet (the network page); red while offline, as before.
+- **PS5-style top bar.** The search, settings, power and status icons are bare white glyphs on the art
+  now instead of sitting in grey discs all the time. Focus gives the PS5's white rounded-square highlight
+  (the profile picture gets a white ring instead, and it now sits right before the clock, like the
+  console). The Games / Media tabs got the PS5's stronger contrast: white bold active, mid-grey inactive.
+  The battery cell shrank to the bare-glyph scale and the percentage to just under the clock's size.
+- **PS5-style Downloads page.** Steam's transfer list now uses the PS5's look: the navy page, rounded
+  translucent cards per download, sentence-case section headings with a muted count, an accent-blue
+  progress line, PS5 pill buttons for pause/remove/settings, and the live speed graph hidden (speed and
+  time remaining stay on each row). The current-download banner at the top is collapsed when nothing is
+  in flight, instead of leaving an empty band, and returns as soon as a transfer is active. The clear-
+  completed action sits at the far right of its heading row instead of flush against the label. Steam's
+  native top bar (search, clock, status icons) is hidden on this page as well, and the list moves up into
+  its height. Part of the Steam library theming, so it follows that toggle.
+- **Panel order.** The **Top bar** section (network, downloads, notifications, friends) moved above
+  **Layout**, so the reset-to-defaults button is the last setting in the panel again.
+- **The PS5 top bar now covers what Steam's own bar used to.** Hiding Steam's bar in 1.12 also took its network
+  status, download progress, notification bell and friends indicator with it. They are in the PS5 bar now: a WiFi /
+  wired / offline glyph, the active download with its percent, the unread notification count and the number of
+  online friends. Each one has its own toggle under **Top bar**, and the bell and friends icons open Steam's own
+  notification tray and Friends tab.
+- **Friends playing.** The game info line under a game's logo now adds "3 friends are playing" (hovering it lists
+  their names), like the PS5's friends-who-play row.
+- **See all.** Favorites and Installed end with a **See all** tile that opens that collection in the Game Library;
+  the rows still show the first 14 on Home.
+- **Home remembers your place.** Leaving Home for a game or the Library and coming back restores the game or tile
+  you had selected instead of jumping back to the first recent game. A running game moves to the front of the row.
+- **The rows stay current.** Installed, Favorites and recent games now refresh when Steam's collections change
+  (install/uninstall, favourite, playtime) instead of only on the next visit.
+- **Library search and order.** The Game Library has a search field for the current view and cycles its order
+  through Recent, A–Z, Playtime and Size. The view and order are remembered between visits.
+- **HowLongToBeat failures are visible.** A lookup that could not reach HowLongToBeat now says it is unreachable
+  instead of claiming there is no data for the game.
+- **Diagnostics.** A new panel section shows which Steam class modules the current client didn't provide, with a
+  **Copy debug info** button and a re-check. That is the fastest way to report a Steam-update breakage.
+- **Numbers follow Steam's language.** Durations, file sizes and the clock use Steam's locale and number format
+  now (no more hardcoded "min", "h" or "½"); the clock no longer follows the operating system's locale.
+
 ## 1.12.1
 
 - **No leftovers when the bar does turn up.** Steam still re-opens its bar in a few cases (coming back from one of

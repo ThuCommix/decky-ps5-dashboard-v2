@@ -39,6 +39,11 @@ export interface Settings {
   openSteamLibrary: boolean;
   /** Overall scale of the plugin's own screens, in percent. 100 is the default layout. */
   uiScale: number;
+  /** Top bar extras. All on by default because Steam's own bar is hidden on the PS5 screens. */
+  topNetwork: boolean;
+  topDownloads: boolean;
+  topNotifications: boolean;
+  topFriends: boolean;
 }
 
 /** PlayStation blues plus the DualSense / console cover colors. */
@@ -73,6 +78,10 @@ export const DEFAULT_SETTINGS: Settings = {
   steamLibrary: true,
   openSteamLibrary: false,
   uiScale: 100,
+  topNetwork: true,
+  topDownloads: true,
+  topNotifications: true,
+  topFriends: true,
 };
 
 export function accentColor(id: string): string {

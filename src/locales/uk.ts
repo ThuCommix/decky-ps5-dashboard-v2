@@ -146,6 +146,35 @@ const uk: Strings = {
   playedOverAYear: "Запускалася понад рік тому",
   minutesPlayed: (n: number) => `${n} хв у грі`,
   hoursPlayed: (n: number) => `${n} год у грі`,
+
+  topBarSection: "Верхня панель",
+  showNetworkLabel: "Стан мережі",
+  showNetworkDesc: "Показує в панелі PS5, чи підключена консоль до мережі.",
+  showDownloadsLabel: "Завантаження",
+  showDownloadsDesc: "Показує активні завантаження та їхній прогрес на верхній панелі.",
+  showNotificationsLabel: "Сповіщення",
+  showNotificationsDesc: "Показує кількість непрочитаних сповіщень на верхній панелі.",
+  showFriendsLabel: "Друзі онлайн",
+  showFriendsDesc: "Показує, скільки друзів зараз онлайн.",
+  networkOnline: "Онлайн",
+  networkOffline: "Офлайн",
+  downloadProgress: (pct: number) => `Завантажено ${pct}%`,
+  notifications: "Сповіщення",
+  friendsOnline: (n: number) =>
+    n === 1 ? "1 друг онлайн" : n >= 2 && n <= 4 ? `${n} друга онлайн` : `${n} друзів онлайн`,
+  friendsPlaying: (n: number) =>
+    n === 1 ? "1 друг грає" : n >= 2 && n <= 4 ? `${n} друга грають` : `${n} друзів грають`,
+  seeAll: "Показати все",
+  searchLibrary: "Пошук у цьому списку",
+  sortPlaytime: "Сортування: час гри",
+  sortSize: "Сортування: розмір",
+  cardHltbOffline: "HowLongToBeat недоступний",
+  diagnosticsSection: "Діагностика",
+  diagMissing: (list: string) => `Модулі Steam не знайдено: ${list}`,
+  diagAllGood: "Усі модулі Steam знайдено.",
+  diagCopy: "Копіювати дані для налагодження",
+  diagCopied: "Дані скопійовано",
+  diagRecheck: "Перевірити модулі Steam ще раз",
 };
 
 export default uk;

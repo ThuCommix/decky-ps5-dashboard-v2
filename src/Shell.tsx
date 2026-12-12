@@ -1,7 +1,11 @@
 import { useBattery, useShowBatteryPercentage } from "./hooks/useBattery";
+import { useDownloads } from "./hooks/useDownloads";
+import { useOnlineFriends } from "./hooks/useFriends";
+import { useNetwork } from "./hooks/useNetwork";
+import { openNotifications, useUnreadNotifications } from "./hooks/useNotifications";
 import { useSteamClockFormat } from "./hooks/useSteamClockFormat";
 import { Focusable, GamepadButton, GamepadEvent, Navigation } from "@decky/ui";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IoLibrary } from "react-icons/io5";
 import {
   MdApps,
@@ -12,19 +16,23 @@ import {
   MdGroup,
   MdLocalOffer,
   MdMail,
+  MdNotifications,
   MdPerson,
   MdPhotoLibrary,
   MdPowerSettingsNew,
   MdSearch,
   MdSettings,
+  MdSettingsEthernet,
   MdShoppingBag,
+  MdWifi,
+  MdWifiOff,
 } from "react-icons/md";
 
 import { Card, FOCUSED_CLASS, IconButton, useFocusReveal } from "./components";
 import { LibraryTab } from "./Library";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 import { HomeTab } from "./Ps5Home";
-import { ROUTES, openStore, persona } from "./steam";
+import { ROUTES, openNetworkSettings, openStore, persona } from "./steam";
 import { PS5_CSS } from "./styles";
 import { useSettings } from "./hooks/useSettings";
 
@@ -79,7 +87,7 @@ function formatTime(now: Date, is24Hour: boolean): string {
     const options: Intl.DateTimeFormatOptions = is24Hour
       ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
       : { hour: "numeric", minute: "2-digit", hour12: true };
-    return new Intl.DateTimeFormat(undefined, options).format(now);
+    return new Intl.DateTimeFormat(locale, options).format(now);
   } catch {
     return now.toTimeString().slice(0, 5);
   }
@@ -127,20 +135,102 @@ function BatteryIndicator() {
   );
 }
 
+/**
+ * Steam's active download in the top bar: the arrow plus the percent of the item being downloaded.
+ * Clicking it opens Steam's Downloads page, where the queue itself lives.
+ */
+function DownloadIndicator() {
+  const { active, percent, paused } = useDownloads();
+  if (!active) return null;
+  return (
+    <IconButton
+      icon={
+        <span className={`psd-download${paused ? " psd-download-paused" : ""}`}>
+          <MdDownload />
+          <span className="psd-download-pct">{percent}%</span>
+        </span>
+      }
+      label={t.downloadProgress(percent)}
+      onActivate={() => Navigation.Navigate(ROUTES.downloads)}
+    />
+  );
+}
+
+/** Online friends count; opens the Friends tab of Steam's Quick Access menu. */
+function FriendsIndicator() {
+  const online = useOnlineFriends();
+  return (
+    <IconButton
+      icon={
+        <>
+          <MdGroup />
+          {online > 0 && <span className="psd-icon-badge">{online > 99 ? "99+" : online}</span>}
+        </>
+      }
+      label={t.friendsOnline(online)}
+      onActivate={() => {
+        try {
+          // EQuickAccessTab.Friends: the module that owns the enum isn't exported by @decky/ui.
+          Navigation.OpenQuickAccessMenu(3 as any);
+        } catch (e) {
+          console.error("[ps5-dashboard] could not open friends", e);
+        }
+      }}
+    />
+  );
+}
+
+/** Unread notifications; opens Steam's notification tray. */
+function NotificationsIndicator() {
+  const count = useUnreadNotifications();
+  return (
+    <IconButton
+      icon={
+        <>
+          <MdNotifications />
+          {count > 0 && <span className="psd-icon-badge">{count > 99 ? "99+" : count}</span>}
+        </>
+      }
+      label={t.notifications}
+      onActivate={openNotifications}
+    />
+  );
+}
+
+/** Connection status, like the PS5's WiFi glyph. Opens Steam's network settings. */
+function NetworkIndicator() {
+  const { online, wired } = useNetwork();
+  const Icon = online ? (wired ? MdSettingsEthernet : MdWifi) : MdWifiOff;
+  return (
+    <IconButton
+      className={`psd-network-button${online ? "" : " psd-offline"}`}
+      icon={<Icon />}
+      label={online ? t.networkOnline : t.networkOffline}
+      onActivate={openNetworkSettings}
+    />
+  );
+}
+
 /** The time plus search, settings, power, the profile picture and the battery: the PS5's top right corner. */
 function TopIcons() {
   const me = useMemo(persona, []);
+  const settings = useSettings();
   return (
     <Focusable className="psd-topicons" flow-children="row">
       <IconButton icon={<MdSearch />} label={t.search} onActivate={() => Navigation.Navigate(ROUTES.search)} />
       <IconButton icon={<MdSettings />} label={t.settings} onActivate={() => Navigation.Navigate(ROUTES.settings)} />
       <IconButton icon={<MdPowerSettingsNew />} label={t.powerTitle} onActivate={() => Navigation.OpenPowerMenu()} />
+      {settings.topDownloads && <DownloadIndicator />}
+      {settings.topFriends && <FriendsIndicator />}
+      {settings.topNotifications && <NotificationsIndicator />}
+      {settings.topNetwork && <NetworkIndicator />}
+      <BatteryIndicator />
+      {/* The profile picture sits right before the clock, like the PS5's top-right corner. */}
       <IconButton
         icon={me.avatar ? <img className="psd-avatar" src={me.avatar} /> : <MdPerson />}
         label={me.name || t.profile}
         onActivate={steamWeb(PROFILE_URL)}
       />
-      <BatteryIndicator />
       <Clock />
     </Focusable>
   );
@@ -172,7 +262,7 @@ function TabBar({ tab }: { tab: TabId }) {
 /** The PS5 home: Games / Media on top (L1 / R1 to switch), icons on the right and one page per tab. */
 export function Ps5Shell({ initialTab = "games" }: { initialTab?: TabId }) {
   const [tab, setTab] = useState<TabId>(initialTab);
-  const [libraryView, setLibraryView] = useState("installed");
+  const [libraryView, setLibraryView] = useState<string | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const contentNav = useRef<any>(null);
   const firstRender = useRef(true);
@@ -204,16 +294,19 @@ export function Ps5Shell({ initialTab = "games" }: { initialTab?: TabId }) {
     return () => window.clearTimeout(timer);
   }, [tab, hideTopBar]);
 
-  const goTab = (next: TabId, view = "installed") => {
-    // Every way into the Game Library comes through here, so this one check covers them all.
-    if (next === "library" && settings.openSteamLibrary) {
-      Navigation.Navigate(ROUTES.library);
-      return;
-    }
-    setLibraryView(view);
-    setTab(next);
-  };
-  const cards = useMemo(() => mediaCards(() => goTab("library", "apps")), []);
+  const goTab = useCallback(
+    (next: TabId, view?: string) => {
+      // Every way into the Game Library comes through here, so this one check covers them all.
+      if (next === "library" && settings.openSteamLibrary) {
+        Navigation.Navigate(ROUTES.library);
+        return;
+      }
+      setLibraryView(view);
+      setTab(next);
+    },
+    [settings.openSteamLibrary],
+  );
+  const cards = useMemo(() => mediaCards(() => goTab("library", "apps")), [goTab]);
 
   const step = (dir: 1 | -1) => {
     const i = Math.max(0, TABS.findIndex((x) => x.id === tab));

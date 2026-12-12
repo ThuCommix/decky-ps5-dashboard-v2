@@ -67,13 +67,16 @@ function Bar({ value }: { value: number }) {
 function HltbCard({ app, onFocus }: { app: App; onFocus: (el: HTMLElement) => void }) {
   const hltb = useHltb(app);
   const played = bestPlaytime(app, usePlaytime(app));
-  const times = hltb.state === "done" ? hltb.value : null;
+  const outcome = hltb.state === "done" ? hltb.value : null;
+  const times = outcome?.times ?? null;
   const open = () =>
     openExternal(times?.id ? `https://howlongtobeat.com/game/${times.id}` : `https://howlongtobeat.com/?q=${encodeURIComponent(app.display_name)}`);
   return (
     <InfoCard icon={<MdTimer />} title={t.cardHltb} size="l" label={t.open} onActivate={open} onFocus={onFocus}>
       {hltb.state === "loading" ? (
         <div className="psd-infocard-muted psd-pulse">{t.cardHltbLoading}</div>
+      ) : outcome?.error ? (
+        <div className="psd-infocard-muted">{t.cardHltbOffline}</div>
       ) : !times ? (
         <div className="psd-infocard-muted">{t.cardHltbNone}</div>
       ) : (

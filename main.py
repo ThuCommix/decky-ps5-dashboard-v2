@@ -13,8 +13,8 @@ HLTB_CACHE_FILE = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "hltb_cache.json"
 class Plugin:
     hltb: HltbClient | None = None
 
-    async def hltb_times(self, appid: int, name: str) -> dict | None:
-        """HowLongToBeat times (in seconds) for a game, or None if it isn't found."""
+    async def hltb_times(self, appid: int, name: str) -> dict:
+        """HowLongToBeat times for a game: a match, a clean miss, or a failed lookup."""
         if self.hltb is None:
             self.hltb = HltbClient(HLTB_CACHE_FILE)
         # The lookup does blocking HTTP; keep it off the loader's event loop.

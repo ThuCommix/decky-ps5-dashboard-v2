@@ -1,4 +1,4 @@
-import { callable, definePlugin, routerHook } from "@decky/api";
+import { callable, definePlugin, routerHook, toaster } from "@decky/api";
 import {
   ButtonItem,
   DropdownItem,
@@ -14,7 +14,7 @@ import { FaCoffee, FaPlaystation } from "react-icons/fa";
 
 import { resolveClasses, ResolvedClasses } from "./classes";
 import { Fallback } from "./components";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 import { applyCss, removeCss } from "./injector";
 import {
   ACCENTS,
@@ -31,7 +31,7 @@ import { buildCss } from "./theme";
 import { Ps5Shell } from "./Shell";
 
 /** Shown in the panel so you can tell which build Steam has loaded. Kept in sync with package.json by scripts/package.sh. */
-const VERSION = "1.12.1";
+const VERSION = "1.13.0";
 
 const getSettings = callable<[], Partial<Settings>>("get_settings");
 const setSettings = callable<[settings: Settings], boolean>("set_settings");
@@ -99,6 +99,72 @@ function update(patch: Partial<Settings>) {
   settings = { ...settings, ...patch };
   render();
   setSettings(settings).catch((e) => console.error("[ps5-dashboard] save failed", e));
+}
+
+/** Writes text to the clipboard, with the old execCommand path for clients without the async API. */
+function copyText(text: string): Promise<void> {
+  const legacy = () =>
+    new Promise<void>((resolve, reject) => {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+        resolve();
+      } catch (e) {
+        reject(e);
+      }
+    });
+  // The async API can exist but still reject (permissions, no user gesture); fall back rather than
+  // silently failing, since this is the button users press when something is broken.
+  return navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).catch(legacy) : legacy();
+}
+
+/**
+ * The support screen: which of Steam's class modules the current client let us find, plus a copyable
+ * dump. A Steam update that renames modules is the main way this plugin breaks, and `missing` makes
+ * that visible without digging through the console.
+ */
+function Diagnostics({ settings }: { settings: Settings }) {
+  const [classes, setClasses] = useState(() => resolveClasses(true));
+  const missing = classes.missing;
+
+  const copy = () => {
+    const info = [
+      `PS5 Dashboard v${VERSION}`,
+      `locale: ${locale}`,
+      `uiScale: ${settings.uiScale}%`,
+      `missing Steam modules: ${missing.length ? missing.join(", ") : "none"}`,
+      `settings: ${JSON.stringify(settings)}`,
+    ].join("\n");
+    copyText(info)
+      .then(() => toaster.toast({ title: t.diagCopied, body: `PS5 Dashboard v${VERSION}` }))
+      .catch((e) => console.error("[ps5-dashboard] copy failed", e));
+  };
+
+  return (
+    <PanelSection title={t.diagnosticsSection}>
+      <PanelSectionRow>
+        <div style={{ fontSize: "12px", opacity: 0.8, lineHeight: 1.4 }}>
+          {missing.length ? t.diagMissing(missing.join(", ")) : t.diagAllGood}
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={copy}>
+          {t.diagCopy}
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={() => setClasses(resolveClasses(true))}>
+          {t.diagRecheck}
+        </ButtonItem>
+      </PanelSectionRow>
+    </PanelSection>
+  );
 }
 
 function Content() {
@@ -241,6 +307,41 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
 
+      <PanelSection title={t.topBarSection}>
+        <PanelSectionRow>
+          <ToggleField
+            label={t.showNetworkLabel}
+            description={t.showNetworkDesc}
+            checked={st.topNetwork}
+            onChange={(topNetwork) => change({ topNetwork })}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField
+            label={t.showDownloadsLabel}
+            description={t.showDownloadsDesc}
+            checked={st.topDownloads}
+            onChange={(topDownloads) => change({ topDownloads })}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField
+            label={t.showNotificationsLabel}
+            description={t.showNotificationsDesc}
+            checked={st.topNotifications}
+            onChange={(topNotifications) => change({ topNotifications })}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField
+            label={t.showFriendsLabel}
+            description={t.showFriendsDesc}
+            checked={st.topFriends}
+            onChange={(topFriends) => change({ topFriends })}
+          />
+        </PanelSectionRow>
+      </PanelSection>
+
       <PanelSection title={t.layoutSection}>
         <PanelSectionRow>
           <ToggleField
@@ -295,6 +396,8 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+
+      <Diagnostics settings={st} />
 
       <PanelSection title={t.supportSection}>
         <PanelSectionRow>

@@ -82,6 +82,11 @@ LowerRows                   ← Favorites / Installed / Shortcuts; further press
   (top − 1vh), `.psd-page` (+10vh) and `.psd-scroller` (+8vh) all hang off it, so the whole screen
   moves up together; don't hard-code a px offset again. The two values and the up-press rule below must
   stay in sync: only where the bar can't appear is the space free.
+- **Top icons are bare PS5 glyphs, not Steam buttons.** `.psd-icon-button` has no background at rest;
+  focus paints the PS5's white squircle (`border-radius: 1.15vh`, black glyph, slight scale) instead of
+  Steam's focus ring. The profile picture is the exception and is sized down to 3.6vh inside its 4.8vh
+  hit area: it keeps its round shape and gets a white ring on focus, never a white fill. It sits last
+  before the clock, like the console's top-right corner. Don't bring back the at-rest grey discs.
 - **Steam's own top bar is kept away from the PS5 screens.** It slides in when the D-pad goes up past
   our top row (global search, clock, WiFi, battery, avatar — all of it already in our bar).
   `Shell.tsx`'s `handleDirection` swallows `DIR_UP`, attached to `.psd-content` **only while the
@@ -107,6 +112,27 @@ LowerRows                   ← Favorites / Installed / Shortcuts; further press
   stays on each selector so that if a header class ever lands on a wrapper containing our root, our
   own screen can't be hidden. Don't add a blanket `[class*="Notif"]`: Steam's notification *toasts*
   carry that in their class and must keep showing.
+- **Quick Access and the Steam menu reserve that bar's height at the top**, whether Steam gives them their
+  own windows or embeds them in the main window: their panel carries `margin-top: var(--basicui-header-height)`
+  (Steam's own variable, 40px fallback) and subtracts the same value from its height, so with the bar kept
+  away they started ~40px down in an empty strip. theme.ts zeroes that variable under `hideTopStatus` in
+  both documents — `html:has(.psd-root)` for embedded menus, and `html[data-psd-popup]` for the separate
+  ones (injector.ts marks those documents with an attribute, re-applied on the 2 s keepalive). Zero the
+  *variable*, not `margin-top`: the panel's height calc then grows by the same amount and its own
+  `--gamepadui-current-footer-height` bottom reserve stays, so the menus reach the top without covering
+  the button hints. The main window must stay unmarked by `data-psd-popup`; the `:has()` rule already
+  covers it only while a PS5 screen is showing, so Steam's own pages keep their bar and their menu offset.
+  On the Retroid Pocket 6 the menus are embedded in the main window — the popup-document rule alone did
+  nothing there. A `margin-top: 0` fallback on the resolved menu containers and placeholders
+  (`qam.Menu`, `qam.QuickAccessMenu`, `qam.ViewPlaceholder`, `mainMenu.Menu`, `mainMenu.ViewPlaceholder`)
+  covers a client that hard-codes the offset instead of using the variable. The variable is also repeated
+  on `body` and on every QAM/MainMenu root class (plus the SteamUI anchors and popup-window bodies), because
+  Steam can set it there or on the element itself — an inherited value from `html` is then shadowed, and
+  Steam's 40px fallback makes an unset variable just as tall. That was the QAM's remaining strip on the
+  Retroid: the left menu took the `margin-top: 0`, the QAM did not.
+- **The WiFi glyph is a normal `IconButton`** (open Settings → Internet via
+  `Router.WindowStore.GamepadUIMainWindowInstance.m_Navigator.Settings("Internet")`, route fallback),
+  sized by `.psd-network-button`; it is not a bare indicator any more, so don't bring back `.psd-network`.
 - **Steam's clock format lives in its *friend* settings.** `useSteamClockFormat()` reads
   `settingsStore.m_FriendSettings.Value.b24HourClock` — found with a snapshot/diff of the client's
   settings surfaces, because nothing in `settingsStore` matches `/clock/` by name, `GetClientSettings`
@@ -184,7 +210,7 @@ LowerRows                   ← Favorites / Installed / Shortcuts; further press
 - Comments in this codebase are dense, lowercase-ish prose explaining *why*; match the style and
   keep them current — several document scale-related invariants.
 - User-facing text **only** through `t.*` from `i18n.ts`; new strings need entries in **every**
-  locale file in `src/locales/` (13 languages).
+  locale file in `src/locales/` (14 languages).
 - `CHANGELOG.md` uses Keep-a-Changelog-ish version sections; document behavior changes there and
   in the README if user-visible.
 - Git: small, prefixed commits (`fix: …`, `feat: …`); the fork's history is all `fix:` since
@@ -218,3 +244,30 @@ root's classes on wake from sleep, which wiped the marker and brought exactly th
 notification icons back. Not verified on a device yet: check both states of the setting after a
 reboot (on → up does nothing; off → up brings Steam's bar back), and that the search and
 notification icons stay hidden after a sleep/wake cycle.
+
+v1.13.0: the top bar carries what hiding Steam's bar removed (`hooks/useDownloads`, `useNetwork`,
+`useNotifications`, `useFriends`), each toggleable under **Top bar**; friends playing a game are
+counted on the hero line. Home restores the last selection (`lastSelection` in `Ps5Home.tsx`) and
+checks Steam's collections for changes through `hooks/useLiveData` (app-overview + lifetime events,
+plus an 8 s visible poll — the collection store has no change event). The Library remembers its
+view/sort in localStorage and has search + Recent/A–Z/Playtime/Size order. HLTB lookups now return
+`{state: ok|not_found|error, times}` so the card can tell "no data" from "unreachable".
+`formatDuration`/`formatBytes`/the clock use the exported `locale` (Intl unit formatting).
+Diagnostics reads `ResolvedClasses.missing`. The Steam APIs used are all in
+`node_modules/@decky/ui/dist/globals/steam-client` and `.../stores`; the QAM tab numbers are in
+`stores/steamuistore/menu.d.ts` (Notifications 0, Friends 3) and are not exported by `@decky/ui`.
+Still needs a device pass: top-bar icon spacing at 125%, the library `TextField` and OSK, and the
+friends/notification entry points.
+
+Dec 2026: the PS5 top bar is restyled (bare glyphs, white squircle focus, avatar ring, avatar next to the
+clock — see the layout section) and the WiFi glyph opens Settings → Internet. Quick Access / Steam menu
+top offset is removed via `--basicui-header-height` (see the top-bar bullet). The **Downloads** page
+(/library/downloads) is themed from the `downloads` class module (`SectionItem`): navy page, rounded
+translucent transfer cards, accent progress line, PS5 button pills, and the speed graph hidden inside
+that page with the `downloadGraph` module. Both modules resolve by keys in `classes.ts`; if a client
+ships them under different keys, only the Downloads rules go inert (`missing` in Diagnostics shows it).
+With no active transfer, the page's top current-download banner is collapsed by a `:has()` rule keyed on
+`ActiveItemProgressBar` / `DownloadSectionActiveItem` (neither exists while idle; a paused transfer keeps
+them), so the list starts at the top instead of under an empty band. Steam's own bar (search, clock,
+status icons) is hidden on this page too — `html:has(downloads.DownloadsPage)` in the `hideTopStatus`
+block, with `--basicui-header-height` zeroed — while every other Steam page keeps it.

@@ -20,6 +20,11 @@ const MODULE_KEYS = {
   friends: ["LibraryHomeFriends", "FavoritesCarousel"],
   playNext: ["PlayNextCarousel", "PlayNextCarouselTitle"],
   qam: ["QuickAccessMenu", "Tabs", "TabGroupPanel"],
+  // The Downloads page (/library/downloads). Steam bundles its rows, sections and progress bars in one
+  // "SectionItem" module; requiring DownloadsPage keeps it apart from the other ProgressBar modules.
+  downloads: ["DownloadsPage", "SectionItem", "ProgressBar"],
+  // The live speed/disk graph at the top of the downloads page; hidden to leave the PS5 list alone.
+  downloadGraph: ["DownloadGraph", "GraphAndStats", "DownloadGraphWrapper"],
   dialog: ["GamepadDialogContent", "ToggleRail", "ToggleSwitch"],
   slider: ["SliderTrack", "SliderHandle", "SliderControl"],
   appAction: ["PlayButton", "PlayButtonContainer", "ShutdownAppButton"],

@@ -235,24 +235,34 @@ class HltbClient:
 
     # ---------- public ----------
 
-    def get(self, appid: int, name: str) -> dict | None:
+    @staticmethod
+    def _result(data: dict | None) -> dict:
+        """The wire shape the UI understands: a match, a clean miss, or a failed lookup."""
+        if data:
+            return {"state": "ok", "times": data}
+        return {"state": "not_found", "times": None}
+
+    def get(self, appid: int, name: str) -> dict:
         key = str(appid)
         entry = self.cache.get(key)
         now = time.time()
         if entry and entry.get("name_query") == name:
             ttl = HIT_TTL_S if entry.get("data") else MISS_TTL_S
             if now - entry.get("ts", 0) < ttl:
-                return entry.get("data")
+                return self._result(entry.get("data"))
         with self.lock:
             try:
                 data = self._lookup(name)
             except Exception as e:
                 log.warning("HLTB lookup failed for %s: %s", name, e)
-                # Network trouble: keep showing what we had, try again later.
-                return entry.get("data") if entry else None
+                # Network trouble: keep showing what we had, try again later. With no cached
+                # answer, say so — "unreachable" is different from "HowLongToBeat has no data".
+                if entry and entry.get("data"):
+                    return self._result(entry.get("data"))
+                return {"state": "error", "times": None}
             self.cache[key] = {"ts": now, "name_query": name, "data": data}
             self._save()
-        return data
+        return self._result(data)
 
     def _save(self):
         try:

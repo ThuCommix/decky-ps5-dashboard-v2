@@ -5,6 +5,7 @@ import { IoLibrary } from "react-icons/io5";
 import {
   MdApps,
   MdCheckCircle,
+  MdChevronRight,
   MdDownload,
   MdFavorite,
   MdGridView,
@@ -20,7 +21,9 @@ import {
 import { ActionTile, Art, Button, GameTile, Row } from "./components";
 import { ActionCard, ActionCards, GameCards } from "./InfoCards";
 import { bestPlaytime, usePlaytime } from "./gameinfo";
-import { currentSettings } from "./settings";
+import { useDataVersion } from "./hooks/useLiveData";
+import { useFriendsPlaying } from "./hooks/useFriends";
+import { useSettings } from "./hooks/useSettings";
 import { t } from "./i18n";
 import {
   APP_TYPE_SHORTCUT,
@@ -52,8 +55,65 @@ const BACKDROP_DELAY_MS = 140;
 const SELECTED_CLASS = "psd-selected";
 
 /** What the top row has selected: a game, or one of the Store / Game Library tiles at its ends. */
-type Pick = { app: App } | { title: string; description: string; icon: ReactNode; go: () => void; cards: ActionCard[] };
+type ActionPick = {
+  id: "store" | "library";
+  title: string;
+  description: string;
+  icon: ReactNode;
+  go: () => void;
+  cards: ActionCard[];
+};
+type Pick = { app: App } | ActionPick;
 type GoTab = (tab: TabId, view?: string) => void;
+
+/** The last focused item, remembered across remounts (tab switches, leaving and re-entering home). */
+type Selection = { kind: "app"; appid: number } | { kind: "store" } | { kind: "library" };
+let lastSelection: Selection | null = null;
+
+function storePick(): ActionPick {
+  return {
+    id: "store",
+    title: t.storeTitle,
+    description: t.storeDesc,
+    icon: <MdShoppingBag />,
+    go: () => openStore(),
+    cards: [
+      { icon: <MdLocalOffer />, title: t.specialsTitle, caption: t.specialsDesc, go: () => openStore("specials") },
+      { icon: <MdFavorite />, title: t.wishlistTitle, caption: t.wishlistDesc, go: () => openStore("wishlist") },
+      { icon: <MdSearch />, title: t.search, caption: t.searchDesc, go: () => Navigation.Navigate(ROUTES.search) },
+    ],
+  };
+}
+
+function libraryPick(goTab: GoTab, steamLib: boolean): ActionPick {
+  const count = (n: number) => String(n);
+  return {
+    id: "library",
+    title: steamLib ? t.steamLibrary : t.library,
+    description: steamLib ? t.steamLibraryTileDesc : t.libraryDesc,
+    icon: steamLib ? <FaSteam /> : <IoLibrary />,
+    go: () => goTab("library"),
+    cards: [
+      { icon: <MdCheckCircle />, title: t.cardInstalled, caption: count(installedApps().length), go: () => goTab("library", "installed") },
+      { icon: <MdGridView />, title: t.cardGames, caption: count(gameApps().length), go: () => goTab("library", "collection") },
+      { icon: <MdApps />, title: t.cardApps, caption: count(softwareApps().length), go: () => goTab("library", "apps") },
+    ],
+  };
+}
+
+/** The pick a remembered selection points at, if it is still one of the row's tiles. */
+function pickForSelection(
+  selection: Selection | null,
+  recents: App[],
+  store: ActionPick,
+  library: ActionPick,
+): Pick | undefined {
+  if (!selection) return undefined;
+  if (selection.kind === "store") return store;
+  if (selection.kind === "library") return library;
+  const app = recents.find((a) => a.appid === selection.appid);
+  return app ? { app } : undefined;
+}
 
 /** Elements the browser may scroll on its own when Steam focuses something; the home never scrolls them. */
 const PINNED = ".psd-root, .psd-content, .psd-section-clip, .psd-row-anchor";
@@ -106,6 +166,7 @@ function Backdrop({ app, dim }: { app?: App; dim: boolean }) {
 function GameInfo({ pick, onFocus }: { pick?: Pick; onFocus: () => void }) {
   const hookApp = pick && "app" in pick ? pick.app : undefined;
   const played = bestPlaytime(hookApp, usePlaytime(hookApp));
+  const friends = useFriendsPlaying(hookApp?.appid);
   if (!pick) return null;
   if (!("app" in pick)) {
     return (
@@ -127,7 +188,8 @@ function GameInfo({ pick, onFocus }: { pick?: Pick; onFocus: () => void }) {
   const running = runningAppId() === app.appid;
   const playable = app.installed || app.app_type === APP_TYPE_SHORTCUT;
   const label = running ? t.resume : playable ? t.play : t.viewGame;
-  const sub = [lastPlayedText(app), playtimeText(app, Math.round(played / 60))].filter(Boolean).join("  ·  ");
+  const friendText = friends.length ? t.friendsPlaying(friends.length) : "";
+  const sub = [lastPlayedText(app), playtimeText(app, Math.round(played / 60)), friendText].filter(Boolean).join("  ·  ");
   return (
     <div className="psd-info" key={app.appid}>
       <Art
@@ -135,7 +197,7 @@ function GameInfo({ pick, onFocus }: { pick?: Pick; onFocus: () => void }) {
         sources={logoUrls(app)}
         fallback={<div className="psd-info-title">{app.display_name}</div>}
       />
-      <div className="psd-info-sub">{sub}</div>
+      <div className="psd-info-sub" title={friends.length ? friends.join(", ") : undefined}>{sub}</div>
       <div className="psd-action-row">
         <Focusable className="psd-buttons" flow-children="row">
           <Button label={label} preferredFocus onActivate={() => launch(app)} onFocus={onFocus}>
@@ -165,7 +227,9 @@ function HeroCards({ pick, onFocus }: { pick?: Pick; onFocus: (el: HTMLElement) 
 
 interface TopRowProps {
   recents: App[];
-  goTab: GoTab;
+  store: ActionPick;
+  library: ActionPick;
+  initial: Selection | null;
   onTopRow: (pick: Pick, el: HTMLElement) => void;
 }
 
@@ -180,32 +244,9 @@ interface LowerRowsProps {
  * All the tiles. Memoized with stable props, so moving the focus only re-renders the background
  * and the game info, not every tile (each one is a Steam focus node, which is costly to update).
  */
-const TopRow = memo(function TopRow({ recents, goTab, onTopRow }: TopRowProps) {
-  const store: Pick = {
-    title: t.storeTitle,
-    description: t.storeDesc,
-    icon: <MdShoppingBag />,
-    go: () => openStore(),
-    cards: [
-      { icon: <MdLocalOffer />, title: t.specialsTitle, caption: t.specialsDesc, go: () => openStore("specials") },
-      { icon: <MdFavorite />, title: t.wishlistTitle, caption: t.wishlistDesc, go: () => openStore("wishlist") },
-      { icon: <MdSearch />, title: t.search, caption: t.searchDesc, go: () => Navigation.Navigate(ROUTES.search) },
-    ],
-  };
-  const count = (n: number) => String(n);
-  const steamLib = currentSettings().openSteamLibrary;
-  const library: Pick = {
-    title: steamLib ? t.steamLibrary : t.library,
-    description: steamLib ? t.steamLibraryTileDesc : t.libraryDesc,
-    icon: steamLib ? <FaSteam /> : <IoLibrary />,
-    go: () => goTab("library"),
-    cards: [
-      { icon: <MdCheckCircle />, title: t.cardInstalled, caption: count(installedApps().length), go: () => goTab("library", "installed") },
-      { icon: <MdGridView />, title: t.cardGames, caption: count(gameApps().length), go: () => goTab("library", "collection") },
-      { icon: <MdApps />, title: t.cardApps, caption: count(softwareApps().length), go: () => goTab("library", "apps") },
-    ],
-  };
-  // Store first, recent games, Game Library last: the PS5 home row.
+const TopRow = memo(function TopRow({ recents, store, library, initial, onTopRow }: TopRowProps) {
+  // Store first, recent games, Game Library last: the PS5 home row. `preferredFocus` restores the
+  // item the last visit left focused; without a remembered item the first game gets it.
   return (
     <Row anchor className="psd-home-row">
         <ActionTile
@@ -213,6 +254,7 @@ const TopRow = memo(function TopRow({ recents, goTab, onTopRow }: TopRowProps) {
           label={store.title}
           size="home"
           accent
+          preferredFocus={initial?.kind === "store"}
           onFocus={(el) => onTopRow(store, el)}
           onActivate={store.go}
         />
@@ -221,7 +263,7 @@ const TopRow = memo(function TopRow({ recents, goTab, onTopRow }: TopRowProps) {
             key={app.appid}
             app={app}
             size="home"
-            preferredFocus={i === 0}
+            preferredFocus={initial ? initial.kind === "app" && initial.appid === app.appid : i === 0}
             onFocus={(a, el) => onTopRow({ app: a }, el)}
           />
         ))}
@@ -229,12 +271,18 @@ const TopRow = memo(function TopRow({ recents, goTab, onTopRow }: TopRowProps) {
           icon={library.icon}
           label={library.title}
           size="home"
+          preferredFocus={initial?.kind === "library"}
           onFocus={(el) => onTopRow(library, el)}
           onActivate={library.go}
         />
     </Row>
   );
 });
+
+/** A trailing "See all" tile: the rows are capped, so it opens the matching Library view. */
+function SeeAll({ onFocus, onActivate }: { onFocus: (el: HTMLElement) => void; onActivate: () => void }) {
+  return <ActionTile icon={<MdChevronRight />} label={t.seeAll} size="small" onFocus={onFocus} onActivate={onActivate} />;
+}
 
 /** The rows further down, under the game info. Same memo trick as TopRow. */
 const LowerRows = memo(function LowerRows({ favorites, installed, goTab, onLowerRow }: LowerRowsProps) {
@@ -245,6 +293,7 @@ const LowerRows = memo(function LowerRows({ favorites, installed, goTab, onLower
           {favorites.map((app) => (
             <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
           ))}
+          <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "favorites")} />
         </Row>
       )}
 
@@ -253,6 +302,7 @@ const LowerRows = memo(function LowerRows({ favorites, installed, goTab, onLower
           {installed.map((app) => (
             <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
           ))}
+          <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "installed")} />
         </Row>
       )}
 
@@ -274,12 +324,39 @@ const LowerRows = memo(function LowerRows({ favorites, installed, goTab, onLower
 });
 
 export function HomeTab({ goTab }: { goTab: GoTab }) {
-  const recents = useMemo(() => recentApps(RECENT_COUNT), []);
-  const favorites = useMemo(() => favoriteApps().sort(byRecent).slice(0, ROW_COUNT), []);
-  const installed = useMemo(() => installedApps().sort(byRecent).slice(0, ROW_COUNT), []);
+  const settings = useSettings();
+  const version = useDataVersion();
 
-  const [pick, setPick] = useState<Pick | undefined>(recents[0] ? { app: recents[0] } : undefined);
-  const [backdrop, setBackdrop] = useState<App | undefined>(recents[0]);
+  // Running game first, like the PS5: recentApps is sorted by last played, which is usually it too,
+  // but not while a session is fresh (Steam writes the timestamp when it ends).
+  const recents = useMemo(() => {
+    const list = recentApps(RECENT_COUNT);
+    const running = runningAppId();
+    if (running !== undefined) {
+      const i = list.findIndex((a) => a.appid === running);
+      if (i > 0) list.unshift(list.splice(i, 1)[0]);
+    }
+    return list;
+  }, [version]);
+  const favorites = useMemo(() => favoriteApps().sort(byRecent).slice(0, ROW_COUNT), [version]);
+  const installed = useMemo(() => installedApps().sort(byRecent).slice(0, ROW_COUNT), [version]);
+
+  const store = useMemo(storePick, []);
+  // The shortcut counts come from the collection store, so they refresh with `version` too.
+  const library = useMemo(
+    () => libraryPick(goTab, settings.openSteamLibrary),
+    [goTab, settings.openSteamLibrary, version],
+  );
+
+  // Remembered once per mount: focus moving after that must not reset what a remount restores.
+  const initialSelection = useRef(lastSelection).current;
+  const restored = useMemo(
+    () => pickForSelection(initialSelection, recents, store, library),
+    [initialSelection, recents, store, library],
+  );
+
+  const [pick, setPick] = useState<Pick | undefined>(restored ?? (recents[0] ? { app: recents[0] } : undefined));
+  const [backdrop, setBackdrop] = useState<App | undefined>(pick && "app" in pick ? pick.app : undefined);
   const [lowered, setLowered] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const selectedEl = useRef<HTMLElement | null>(null);
@@ -316,6 +393,7 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
       el.classList.add(SELECTED_CLASS);
       selectedEl.current = el;
       slideTo(el);
+      lastSelection = "app" in next ? { kind: "app", appid: next.app.appid } : { kind: next.id };
       setPick(next);
       toTop();
     },
@@ -350,7 +428,13 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
     <>
       <Backdrop app={backdrop} dim={lowered} />
       <Focusable className={`psd-scroller ${lowered ? "psd-lowered" : ""}`} ref={scroller} flow-children="column">
-        <TopRow recents={recents} goTab={goTab} onTopRow={onTopRow} />
+        <TopRow
+          recents={recents}
+          store={store}
+          library={library}
+          initial={restored ? initialSelection : null}
+          onTopRow={onTopRow}
+        />
         <div className="psd-hero">
           <GameInfo pick={pick} onFocus={toTop} />
         </div>

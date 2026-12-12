@@ -35,6 +35,8 @@ export function buildCss(st: Settings, r: ResolvedClasses): string {
     appAction,
     contextMenu,
     contextMenuPanel,
+    downloads,
+    downloadGraph,
     footer,
     actionLegend,
   } = s;
@@ -180,6 +182,86 @@ html:has(.psd-root) [class*="HeaderItem"]:not(:has(.psd-root)),
 html:has(.psd-root) [class*="Search"]:not(:has(.psd-root)),
 html:has(.psd-root) [class*="NotificationIcon"]:not(:has(.psd-root)) {
   display: none !important;
+}
+/*
+ * Quick Access and the Steam menu reserve the top bar's height at the top — their panel carries
+ * margin-top: var(--basicui-header-height), and the height subtracts the same value. With our bar
+ * gone that variable still pushed both menus down by an empty strip. It is zeroed wherever the menus
+ * are rendered: in this document while a PS5 screen owns the window (some clients embed the menus in
+ * the main window instead of giving them their own; on this device they are embedded), and in the
+ * separate menu windows when Steam does use them (injector.ts marks those documents). Zeroing the
+ * variable rather than the margin keeps the menus' own bottom reserve (--gamepadui-current-footer-
+ * height) and their height subtraction intact, so they reach the top but still end above the hints.
+ * Scoped to our screens: on Steam's own pages the bar stays and the menus stay clear of it.
+ */
+html:has(.psd-root) {
+  --basicui-header-height: 0px !important;
+}
+/* Steam can also set the variable on the body or on the menu roots themselves (an inherited value
+   from html is then shadowed), so it is repeated on every place that could hold it. The 40px
+   fallback in Steam's own rules makes an unset variable just as tall, which is why the QAM kept its
+   strip after the variable was zeroed on html. */
+html:has(.psd-root) body,
+html[data-psd-popup] body,
+html:has(.psd-root) ${s.qam.ViewPlaceholder},
+html:has(.psd-root) ${s.qam.Menu},
+html:has(.psd-root) ${s.qam.Container},
+html:has(.psd-root) ${s.qam.QuickAccessMenu},
+html:has(.psd-root) ${s.qam.QuickAccessMenuEmbedded},
+html:has(.psd-root) ${s.qam.QuickAccessMenuEmbeddedContainer},
+html:has(.psd-root) ${s.ui.QuickAccessMenuAnchor},
+html:has(.psd-root) ${s.ui.MainNavMenuAnchor},
+html[data-psd-popup] ${s.qam.ViewPlaceholder},
+html[data-psd-popup] ${s.qam.Menu},
+html[data-psd-popup] ${s.qam.Container},
+html[data-psd-popup] ${s.qam.QuickAccessMenu},
+html[data-psd-popup] ${s.qam.QuickAccessMenuEmbedded},
+html[data-psd-popup] ${s.qam.QuickAccessMenuEmbeddedContainer} {
+  --basicui-header-height: 0px !important;
+  margin-top: 0 !important;
+}
+/* The menu windows' own roots may hold the bar's height as padding instead of a margin. */
+html[data-psd-popup] ${s.ui.BasicUiRoot},
+html[data-psd-popup] ${s.ui.GamepadUIPopupWindowBody},
+html[data-psd-popup] ${s.ui.SteamUIPopupWindowBody} {
+  padding-top: 0 !important;
+}
+/* Fallback for a client that hard-codes the offset on the menu containers instead of reading the
+   variable: the same elements lose the top margin they hold for the bar. The height calc only needs
+   the variable, so nothing is stretched past the hints. */
+html:has(.psd-root) ${s.qam.ViewPlaceholder},
+html:has(.psd-root) ${s.qam.Menu},
+html:has(.psd-root) ${s.qam.QuickAccessMenu},
+html:has(.psd-root) ${s.mainMenu.ViewPlaceholder},
+html:has(.psd-root) ${s.mainMenu.Menu},
+html[data-psd-popup] ${s.qam.Menu},
+html[data-psd-popup] ${s.qam.QuickAccessMenu},
+html[data-psd-popup] ${s.mainMenu.Menu} {
+  margin-top: 0 !important;
+}
+html[data-psd-popup] {
+  --basicui-header-height: 0px !important;
+}
+html[data-psd-popup] ${r.headerAll}:not(:has(.psd-root)),
+html[data-psd-popup] [class*="HeaderItem"]:not(:has(.psd-root)),
+html[data-psd-popup] [class*="Search"]:not(:has(.psd-root)),
+html[data-psd-popup] [class*="NotificationIcon"]:not(:has(.psd-root)) {
+  display: none !important;
+}
+/*
+ * The Downloads page is PS5-styled too (see the library block), so Steam's own bar — search, clock,
+ * WiFi, battery, avatar — goes there as well, and its height variable is zeroed so the transfers move
+ * up into the space. Keyed on the page's own root, not on the route: Steam's store/settings pages keep
+ * their bar, and the bar is back as soon as the Downloads page unmounts.
+ */
+html:has(${downloads.DownloadsPage}) {
+  --basicui-header-height: 0px !important;
+}
+html:has(${downloads.DownloadsPage}) ${r.headerAll}:not(:has(.psd-root)),
+html:has(${downloads.DownloadsPage}) [class*="HeaderItem"]:not(:has(.psd-root)),
+html:has(${downloads.DownloadsPage}) [class*="Search"]:not(:has(.psd-root)),
+html:has(${downloads.DownloadsPage}) [class*="NotificationIcon"]:not(:has(.psd-root)) {
+  display: none !important;
 }`);
   }
 
@@ -235,7 +317,138 @@ ${tabs.Tab}.gpfocus {
   color: #000 !important;
   box-shadow: 0 0 18px rgba(255,255,255,0.35);
 }
-${tabs.Tab}.gpfocus * { color: #000 !important; }`);
+${tabs.Tab}.gpfocus * { color: #000 !important; }
+/* ---------- Downloads page: the PS5 transfer list, not Steam's table ---------- */
+${downloads.DownloadsPage} {
+  background: radial-gradient(ellipse at 85% -20%, color-mix(in srgb, var(--psd-accent) 22%, #05070d) 0%, #070b16 42%, #05070d 78%) !important;
+}
+/* PS5 has no speed graph, and Steam's version is the widest chunk of the page. The transfers below
+   still show speed and time remaining. Scoped to the page so the same panel elsewhere (settings) stays. */
+${downloads.DownloadsPage} ${downloadGraph.DownloadGraph},
+${downloads.DownloadsPage} ${downloadGraph.DownloadGraphWrapper},
+${downloads.DownloadsPage} ${downloadGraph.GraphAndStats} {
+  display: none !important;
+}
+/*
+ * The big current-download banner at the top (art, title, progress) is still rendered with nothing in
+ * it when no transfer is in flight, which left a large empty band above the list. Both markers only
+ * exist while something is active — a paused download keeps its progress bar — so with neither present
+ * the banner is collapsed. The :has() lives on the page so completed/scheduled lists are untouched.
+ */
+${downloads.DownloadsPage}:not(:has(${downloads.ActiveItemProgressBar})):not(:has(${downloads.DownloadSectionActiveItem})) ${downloads.TopSection},
+${downloads.DownloadsPage}:not(:has(${downloads.ActiveItemProgressBar})):not(:has(${downloads.DownloadSectionActiveItem})) ${downloads.TopSectionInner} {
+  display: none !important;
+}
+${downloads.TopBar} {
+  background: transparent !important;
+}
+${downloads.Title} {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+}
+/* Section headings: sentence case, white and quiet, with the count as a muted suffix. Steam's
+   hairline rules go; the rounded cards below already separate the groups. */
+${downloads.SectionTitle} {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: #fff !important;
+}
+${downloads.SectionTitle} ${downloads.Count} {
+  color: rgba(255,255,255,0.5) !important;
+  font-weight: 500 !important;
+}
+${downloads.SectionTitle} ${downloads.Rule} {
+  display: none !important;
+}
+/* "Remove all" on the completed list: keep the heading row a single line and push the action to the
+   far right instead of letting it sit flush against "Completed (n)". Only an auto left margin does the
+   pushing — forcing the inner rows to width:100% made the row wider than its container and carried the
+   button off-screen. */
+${downloads.SectionTitle},
+${downloads.TitleAndCount},
+${downloads.LabelRow} {
+  display: flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+}
+${downloads.RemoveAllButton} {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  flex-shrink: 0 !important;
+}
+/* Every transfer is a PS5 card: translucent white, rounded to the theme radius, no boxy borders. */
+${downloads.SectionItem} {
+  background: rgba(255,255,255,0.05) !important;
+  border: 0 !important;
+  border-radius: var(--psd-radius) !important;
+  margin: 3px 10px !important;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+${downloads.SectionItem}:hover {
+  background: rgba(255,255,255,0.09) !important;
+}
+${downloads.SectionItem}${downloads.Active} {
+  background: rgba(255,255,255,0.08) !important;
+}
+.gpfocus ${downloads.SectionItem},
+${downloads.SectionItem}.gpfocus {
+  background: rgba(255,255,255,0.1) !important;
+  box-shadow: 0 0 0 3px var(--psd-focus), 0 0 20px color-mix(in srgb, var(--psd-focus) 25%, transparent);
+}
+${downloads.SectionItem} ${downloads.AppPortrait} {
+  border-radius: calc(var(--psd-radius) * 0.8) !important;
+  overflow: hidden;
+  border: 0 !important;
+}
+/* A thin accent bar, like the PS5's download line; Steam draws the fill in the track's child. */
+${downloads.SectionItemStatus} ${downloads.ProgressBar} {
+  height: 0.5vh !important;
+  border-radius: 999px !important;
+  background: rgba(255,255,255,0.16) !important;
+  overflow: hidden;
+}
+${downloads.SectionItemStatus} ${downloads.ProgressBar} > div {
+  border-radius: 999px !important;
+  background: var(--psd-accent) !important;
+}
+${downloads.SectionItemStatus} {
+  color: rgba(255,255,255,0.7) !important;
+}
+${downloads.Downloading} {
+  color: #fff !important;
+}
+${downloads.ProgressDetails},
+${downloads.ProgressDetails} ${downloads.Value} {
+  color: rgba(255,255,255,0.85) !important;
+}
+${downloads.DownloadTimeRemaining} {
+  color: rgba(255,255,255,0.65) !important;
+}
+/* Row actions: PS5 pills, white and black when focused. */
+${downloads.Button} {
+  background: rgba(255,255,255,0.1) !important;
+  border-radius: 999px !important;
+  color: #fff !important;
+}
+${downloads.Button}.gpfocus {
+  background: #fff !important;
+  color: #000 !important;
+  box-shadow: 0 0 16px rgba(255,255,255,0.3) !important;
+}
+${downloads.Button}.gpfocus * {
+  color: #000 !important;
+  fill: #000 !important;
+}
+${downloads.EmptyQueue},
+${downloads.EmptyTransfers} {
+  color: rgba(255,255,255,0.55) !important;
+}
+${downloads.SectionJumpBar} {
+  background: transparent !important;
+}`);
   }
 
   // ---------- Play button: the PS5's white button; controls in the accent color ----------

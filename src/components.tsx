@@ -179,6 +179,7 @@ export function ActionTile({
   onFocus,
   size,
   accent,
+  preferredFocus,
 }: {
   icon: ReactNode;
   label: string;
@@ -186,6 +187,7 @@ export function ActionTile({
   onFocus?: (el: HTMLElement) => void;
   size?: TileProps["size"];
   accent?: boolean;
+  preferredFocus?: boolean;
 }) {
   return (
     <Tile
@@ -193,6 +195,7 @@ export function ActionTile({
       label={label}
       onActivate={onActivate}
       onFocus={onFocus}
+      preferredFocus={preferredFocus}
       okLabel={t.open}
       className={accent ? "psd-tile-accent" : "psd-tile-action"}
     >
@@ -237,10 +240,21 @@ export function Button({
 }
 
 /** A small round icon in the top right corner (search, settings, profile), like the PS5 header. */
-export function IconButton({ icon, label, onActivate }: { icon: ReactNode; label: string; onActivate: () => void }) {
+export function IconButton({
+  icon,
+  label,
+  onActivate,
+  className,
+}: {
+  icon: ReactNode;
+  label: string;
+  onActivate: () => void;
+  /** Extra class on the button itself, for per-icon tweaks (e.g. the WiFi glyph's size). */
+  className?: string;
+}) {
   return (
     <Focusable
-      className="psd-icon-button"
+      className={className ? `psd-icon-button ${className}` : "psd-icon-button"}
       focusClassName={FOCUSED_CLASS}
       noFocusRing
       onActivate={onActivate}
