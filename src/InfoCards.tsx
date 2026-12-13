@@ -6,7 +6,7 @@ import { FOCUSED_CLASS, useFocusHook } from "./components";
 import { bestPlaytime, formatBytes, formatDuration, useAchievements, useHltb, usePlaytime } from "./gameinfo";
 import { t } from "./i18n";
 import { currentSettings } from "./settings";
-import { APP_TYPE_SHORTCUT, App, lastPlayedText, openAchievements, openDetails, openExternal, openStore } from "./steam";
+import { APP_TYPE_SHORTCUT, App, lastPlayedText, openDetails, openExternal, openStore, openTrophies } from "./steam";
 
 /** A shortcut card shown under the Store and Game Library tiles. */
 export interface ActionCard {
@@ -153,10 +153,10 @@ function AchievementsCard({ app, onFocus }: { app: App; onFocus: (el: HTMLElemen
   return (
     <InfoCard
       icon={<MdEmojiEvents />}
-      title={t.cardAchievements}
+      title={t.trophies}
       size="m"
-      label={t.cardAchievements}
-      onActivate={() => openAchievements(app)}
+      label={t.trophies}
+      onActivate={() => openTrophies(app)}
       onFocus={onFocus}
     >
       <div className="psd-ach-top">

@@ -1,7 +1,7 @@
 import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 
-import { locale } from "./i18n";
+import { locale, t } from "./i18n";
 import { currentSettings } from "./settings";
 import { APP_TYPE_SHORTCUT, App } from "./steam";
 
@@ -35,6 +35,34 @@ export interface Achievements {
   recent: { name: string; image: string }[];
 }
 
+export type TrophyTier = "platinum" | "gold" | "silver" | "bronze";
+
+export interface Trophy {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
+  /** A hidden achievement keeps its description secret until it is unlocked. */
+  hidden: boolean;
+  achieved: boolean;
+  unlockedAt: number;
+  /** Global unlock percentage, 0 when Steam does not know it. */
+  percent: number;
+  tier: TrophyTier;
+  progress?: { current: number; max: number };
+}
+
+export interface TrophySet {
+  appid: number;
+  /** How many of the game's own achievements are unlocked (the synthetic platinum is not counted). */
+  done: number;
+  total: number;
+  platinum: boolean;
+  tiers: Record<TrophyTier, { total: number; earned: number }>;
+  /** Platinum first, then gold, silver, bronze; earned before locked within a tier. */
+  items: Trophy[];
+}
+
 /** Loading, a result, or nothing to show (not found, turned off, or no achievements). */
 export type Loadable<T> = { state: "loading" } | { state: "done"; value: T | null };
 
@@ -44,8 +72,123 @@ const fetchHltb = callable<[appid: number, name: string], HltbResponse>("hltb_ti
 const hltbCache = new Map<number, Promise<HltbOutcome>>();
 /** Achievements change while you play, so they're only kept for a few minutes. */
 const ACHIEVEMENTS_TTL_MS = 5 * 60 * 1000;
-const achievementsCache = new Map<number, { at: number; p: Promise<Achievements | null> }>();
+const trophyCache = new Map<number, { at: number; p: Promise<TrophySet | null> }>();
 
+/**
+ * Every tile on the home and library screens asks for its trophy progress, so achievement lookups are
+ * capped. The calls are local IPC, but firing forty at once at mount made the row stutter.
+ */
+const MAX_CONCURRENT_TROPHY_LOADS = 4;
+let activeTrophyLoads = 0;
+const trophyQueue: (() => void)[] = [];
+
+function limitedTrophyLoad<T>(run: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      activeTrophyLoads++;
+      run()
+        .then(resolve, reject)
+        .finally(() => {
+          activeTrophyLoads--;
+          trophyQueue.shift()?.();
+        });
+    };
+    if (activeTrophyLoads < MAX_CONCURRENT_TROPHY_LOADS) start();
+    else trophyQueue.push(start);
+  });
+}
+
+/** Steam has no trophy tiers; close to the console's feel: gold for the rarest, then silver, bronze. */
+function tierFor(percent: number): TrophyTier {
+  if (percent > 0 && percent <= 10) return "gold";
+  if (percent > 0 && percent <= 25) return "silver";
+  return "bronze";
+}
+
+const TIER_ORDER: Record<TrophyTier, number> = { platinum: 0, gold: 1, silver: 2, bronze: 3 };
+
+function parseTrophies(appid: number, response: any): TrophySet | null {
+  const data = typeof response === "string" ? JSON.parse(response) : response;
+  const list: any[] = data?.data?.rgAchievements ?? [];
+  if (list.length === 0) return null;
+  const base: Trophy[] = list.map((a) => {
+    const percent = Number(a.flAchieved) || 0;
+    return {
+      id: String(a.strID ?? a.strName ?? ""),
+      name: a.strName ?? "",
+      description: a.strDescription ?? "",
+      image: a.strImage ?? "",
+      hidden: !!a.bHidden,
+      achieved: !!a.bAchieved,
+      unlockedAt: Number(a.rtUnlocked) || 0,
+      percent,
+      tier: tierFor(percent),
+      progress:
+        Number(a.flMaxProgress) > 0
+          ? { current: Number(a.flCurrentProgress) || 0, max: Number(a.flMaxProgress) }
+          : undefined,
+    };
+  });
+  base.sort(
+    (a, b) =>
+      TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
+      Number(b.achieved) - Number(a.achieved) ||
+      a.name.localeCompare(b.name, locale),
+  );
+  const done = base.filter((a) => a.achieved).length;
+  const total = base.length;
+  const platinum = done === total;
+  const tiers: TrophySet["tiers"] = {
+    platinum: { total: 1, earned: platinum ? 1 : 0 },
+    gold: { total: 0, earned: 0 },
+    silver: { total: 0, earned: 0 },
+    bronze: { total: 0, earned: 0 },
+  };
+  for (const trophy of base) {
+    tiers[trophy.tier].total++;
+    if (trophy.achieved) tiers[trophy.tier].earned++;
+  }
+  const items: Trophy[] = [
+    {
+      id: "platinum",
+      name: t.trophyPlatinum,
+      description: t.trophyPlatinumDesc,
+      image: "",
+      hidden: false,
+      achieved: platinum,
+      unlockedAt: 0,
+      percent: 0,
+      tier: "platinum",
+    },
+    ...base,
+  ];
+  return { appid, done, total, platinum, tiers, items };
+}
+
+function trophiesFor(appid: number): Promise<TrophySet | null> {
+  const hit = trophyCache.get(appid);
+  if (hit && Date.now() - hit.at < ACHIEVEMENTS_TTL_MS) return hit.p;
+  const p = limitedTrophyLoad(() => SteamClient.Apps.GetMyAchievementsForApp(String(appid)))
+    .then((res) => parseTrophies(appid, res))
+    .catch(() => null);
+  trophyCache.set(appid, { at: Date.now(), p });
+  return p;
+}
+
+/** The compact card summary, derived from the same cached trophy set. */
+function achievementsFor(appid: number): Promise<Achievements | null> {
+  return trophiesFor(appid).then((set) => {
+    if (!set) return null;
+    const unlocked = set.items
+      .filter((a) => a.achieved && a.tier !== "platinum")
+      .sort((a, b) => b.unlockedAt - a.unlockedAt);
+    return {
+      done: set.done,
+      total: set.total,
+      recent: unlocked.slice(0, 3).map((a) => ({ name: a.name, image: a.image })),
+    };
+  });
+}
 /** Tolerates an older backend that returned the times object directly. */
 function toOutcome(response: HltbResponse | HltbTimes | null | undefined): HltbOutcome {
   if (!response || typeof response !== "object") return { times: null, error: false };
@@ -69,27 +212,6 @@ function hltbFor(app: App): Promise<HltbOutcome> {
       if (r.error) hltbCache.delete(app.appid);
     });
   }
-  return p;
-}
-
-async function loadAchievements(appid: number): Promise<Achievements | null> {
-  const res = await SteamClient.Apps.GetMyAchievementsForApp(String(appid));
-  const data = typeof res === "string" ? JSON.parse(res) : res;
-  const list: any[] = data?.data?.rgAchievements ?? [];
-  if (list.length === 0) return null;
-  const unlocked = list.filter((a) => a.bAchieved).sort((a, b) => (b.rtUnlocked ?? 0) - (a.rtUnlocked ?? 0));
-  return {
-    done: unlocked.length,
-    total: list.length,
-    recent: unlocked.slice(0, 3).map((a) => ({ name: a.strName ?? "", image: a.strImage ?? "" })),
-  };
-}
-
-function achievementsFor(app: App): Promise<Achievements | null> {
-  const hit = achievementsCache.get(app.appid);
-  if (hit && Date.now() - hit.at < ACHIEVEMENTS_TTL_MS) return hit.p;
-  const p = loadAchievements(app.appid).catch(() => null);
-  achievementsCache.set(app.appid, { at: Date.now(), p });
   return p;
 }
 
@@ -126,7 +248,56 @@ export function useHltb(app: App | undefined): Loadable<HltbOutcome> {
 export function useAchievements(app: App | undefined): Loadable<Achievements> {
   // Non-Steam shortcuts have no achievements.
   const steam = app && app.app_type !== APP_TYPE_SHORTCUT ? app : undefined;
-  return useDelayed(steam, 300, achievementsFor);
+  return useDelayed(steam, 300, (a) => achievementsFor(a.appid));
+}
+
+/** The whole trophy set for a game: every achievement plus the synthetic platinum. */
+export function useTrophies(app: App | undefined): Loadable<TrophySet> {
+  const steam = app && app.app_type !== APP_TYPE_SHORTCUT ? app : undefined;
+  return useDelayed(steam, 120, (a) => trophiesFor(a.appid));
+}
+
+/**
+ * The summary behind the thin progress line on a tile. `appDetailsStore` already holds the counts for
+ * apps Steam has loaded (the common case on Home), so that is read synchronously first; only when it
+ * has nothing is the full achievement list fetched, still through the shared queue. Shortcuts and
+ * games that are not installed are skipped: there is nothing to track.
+ */
+export function useTrophyProgress(app: App | undefined): { done: number; total: number } | null {
+  const steam = app && app.app_type !== APP_TYPE_SHORTCUT && app.installed ? app : undefined;
+  const [quick, setQuick] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => {
+    if (!steam) {
+      setQuick(null);
+      return;
+    }
+    const read = () => {
+      try {
+        const summary = (window as any).appDetailsStore?.GetAchievements?.(steam.appid);
+        if (summary && summary.nTotal > 0) return { done: summary.nAchieved, total: summary.nTotal };
+      } catch {
+        // fall through to the full lookup
+      }
+      return null;
+    };
+    const immediate = read();
+    if (immediate) {
+      setQuick(immediate);
+      return;
+    }
+    setQuick(null);
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      trophiesFor(steam.appid).then((set) => {
+        if (alive && set) setQuick({ done: set.done, total: set.total });
+      });
+    }, 400);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [steam?.appid]);
+  return quick;
 }
 
 /** Seconds, from Steam's live playtime lookup. */

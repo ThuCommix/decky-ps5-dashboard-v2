@@ -19,6 +19,7 @@ import {
   MdNotifications,
   MdPerson,
   MdPhotoLibrary,
+  MdVideoLibrary,
   MdPowerSettingsNew,
   MdSearch,
   MdSettings,
@@ -32,7 +33,7 @@ import { Card, FOCUSED_CLASS, IconButton, useFocusReveal } from "./components";
 import { LibraryTab } from "./Library";
 import { locale, t } from "./i18n";
 import { HomeTab } from "./Ps5Home";
-import { ROUTES, openNetworkSettings, openStore, persona } from "./steam";
+import { ROUTES, openCaptures, openFriends, openNetworkSettings, openStore, persona } from "./steam";
 import { PS5_CSS } from "./styles";
 import { useSettings } from "./hooks/useSettings";
 
@@ -56,7 +57,8 @@ const PROFILE_URL = "https://steamcommunity.com/my/";
 
 function mediaCards(openApps: () => void): CardDef[] {
   return [
-    { icon: <MdPhotoLibrary />, title: t.media, description: t.mediaDesc, go: () => Navigation.Navigate(ROUTES.media) },
+    { icon: <MdPhotoLibrary />, title: t.captures, description: t.capturesDesc, go: openCaptures },
+    { icon: <MdVideoLibrary />, title: t.media, description: t.mediaDesc, go: () => Navigation.Navigate(ROUTES.media) },
     { icon: <MdApps />, title: t.viewApps, description: t.appsDesc, go: openApps },
     { icon: <MdShoppingBag />, title: t.storeTitle, description: t.storeDesc, go: () => openStore() },
     { icon: <MdLocalOffer />, title: t.specialsTitle, description: t.specialsDesc, go: () => openStore("specials") },
@@ -168,14 +170,7 @@ function FriendsIndicator() {
         </>
       }
       label={t.friendsOnline(online)}
-      onActivate={() => {
-        try {
-          // EQuickAccessTab.Friends: the module that owns the enum isn't exported by @decky/ui.
-          Navigation.OpenQuickAccessMenu(3 as any);
-        } catch (e) {
-          console.error("[ps5-dashboard] could not open friends", e);
-        }
-      }}
+      onActivate={openFriends}
     />
   );
 }
@@ -259,13 +254,16 @@ function TabBar({ tab }: { tab: TabId }) {
   );
 }
 
-/** The PS5 home: Games / Media on top (L1 / R1 to switch), icons on the right and one page per tab. */
-export function Ps5Shell({ initialTab = "games" }: { initialTab?: TabId }) {
+/** The PS5 home: Games / Media on top (L1 / R1 to switch), icons on the right and one page per tab.
+ *  Passing `page` renders one of the plugin's own full-screen routes (game hub, trophies, friends,
+ *  captures) in place of the tabbed screens: same root, top icons and control hints, no tab bar. */
+export function Ps5Shell({ initialTab = "games", page }: { initialTab?: TabId; page?: ReactNode }) {
   const [tab, setTab] = useState<TabId>(initialTab);
   const [libraryView, setLibraryView] = useState<string | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const contentNav = useRef<any>(null);
   const firstRender = useRef(true);
+  const isPage = !!page;
   // Re-renders this screen when a setting changes, so what it renders from settings stays current.
   const settings = useSettings();
   /** Same gate as theme.ts: the setting that keeps Steam's top bar away and gives us `--psd-topbar`. */
@@ -293,6 +291,44 @@ export function Ps5Shell({ initialTab = "games" }: { initialTab?: TabId }) {
     }, 30);
     return () => window.clearTimeout(timer);
   }, [tab, hideTopBar]);
+
+  // Route pages mount after a navigation, so there is no tab-change render to hand focus over. Keep
+  // whatever the page's `preferredFocus` chose; if Steam did not apply it, focus the first stop.
+  useEffect(() => {
+    if (!isPage) return;
+    const reset = () => {
+      const r = root.current;
+      if (!r) return;
+      if (r.scrollLeft || r.scrollTop) {
+        r.scrollLeft = 0;
+        r.scrollTop = 0;
+      }
+      const content = r.querySelector<HTMLElement>(".psd-content");
+      if (content) {
+        content.scrollLeft = 0;
+        content.scrollTop = 0;
+      }
+      const page = r.querySelector<HTMLElement>(".psd-route-page");
+      if (page?.scrollLeft) page.scrollLeft = 0;
+    };
+    const timer = window.setTimeout(() => {
+      reset();
+      const current = root.current?.querySelector<HTMLElement>(`.psd-route-page .${FOCUSED_CLASS}`);
+      // Steam focuses the first node on mount, which is the heading's back arrow; move to the page body
+      // unless a content stop is already focused.
+      if (current && !current.closest(".psd-route-head")) return;
+      const stops = root.current?.querySelectorAll<HTMLElement>(
+        ".psd-route-page .psd-trophy, .psd-route-page .psd-friend, .psd-route-page .psd-capture-card, .psd-route-page .psd-chip, .psd-route-page .psd-button, .psd-route-page [tabindex='0']",
+      );
+      (Array.from(stops ?? []).find((el) => !el.closest(".psd-route-head")) as HTMLElement | undefined)?.focus();
+      reset();
+    }, 80);
+    const frame = window.requestAnimationFrame(reset);
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [isPage]);
 
   const goTab = useCallback(
     (next: TabId, view?: string) => {
@@ -330,28 +366,58 @@ export function Ps5Shell({ initialTab = "games" }: { initialTab?: TabId }) {
     e.stopPropagation();
   };
 
+  // Steam focuses with element.focus(), which can scroll a clipped box horizontally as well — the hub's
+  // heading action at the right edge then pulled the page left. Route pages are vertical only; the root
+  // and the content box must not scroll at all (the home has the same guard in Ps5Home).
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.matches(".psd-root, .psd-content")) {
+        if (target.scrollLeft || target.scrollTop) {
+          target.scrollLeft = 0;
+          target.scrollTop = 0;
+        }
+      } else if (target.matches(".psd-route-page") && target.scrollLeft !== 0) {
+        target.scrollLeft = 0;
+      }
+    };
+    el.addEventListener("scroll", onScroll, true);
+    return () => el.removeEventListener("scroll", onScroll, true);
+  }, []);
+
   return (
-    <div className={`psd-root psd-tab-${tab}`} ref={root}>
+    <div className={`psd-root psd-tab-${tab}${page ? " psd-route" : ""}`} ref={root}>
       <style>{PS5_CSS}</style>
-      <TabBar tab={tab} />
+      {!page && <TabBar tab={tab} />}
       <Focusable
         key={`${tab}:${hideTopBar ? "no-top-bar" : "top-bar"}`}
         className="psd-content"
         flow-children="column"
         onGamepadDirection={hideTopBar ? handleDirection : undefined}
         {...({ navRef: contentNav } as any)}
-        onButtonDown={onButtonDown}
-        onCancelButton={tab === "games" ? undefined : () => setTab("games")}
-        onCancelActionDescription={tab === "games" ? undefined : t.tabGames}
-        actionDescriptionMap={{
-          [GamepadButton.BUMPER_LEFT]: t.prevTab,
-          [GamepadButton.BUMPER_RIGHT]: t.nextTab,
-        }}
+        onButtonDown={page ? undefined : onButtonDown}
+        onCancelButton={page || tab === "games" ? undefined : () => setTab("games")}
+        onCancelActionDescription={page || tab === "games" ? undefined : t.tabGames}
+        actionDescriptionMap={
+          page
+            ? undefined
+            : {
+                [GamepadButton.BUMPER_LEFT]: t.prevTab,
+                [GamepadButton.BUMPER_RIGHT]: t.nextTab,
+              }
+        }
       >
         <TopIcons />
-        {tab === "games" && <HomeTab goTab={goTab} />}
-        {tab === "media" && <CardsTab cards={cards} />}
-        {tab === "library" && <LibraryTab initialView={libraryView} />}
+        {page ?? (
+          <>
+            {tab === "games" && <HomeTab goTab={goTab} />}
+            {tab === "media" && <CardsTab cards={cards} />}
+            {tab === "library" && <LibraryTab initialView={libraryView} />}
+          </>
+        )}
       </Focusable>
     </div>
   );

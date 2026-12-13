@@ -34,6 +34,45 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 const LAUNCH_SOURCE = 100;
 
 export const LIBRARY_ROUTE = "/ps5-dashboard/library";
+/** PS5 screens registered as Steam routes; `:appid` is read with `useParams` in index.tsx. */
+export const GAME_ROUTE = "/ps5-dashboard/game";
+export const TROPHIES_ROUTE = "/ps5-dashboard/trophies";
+export const FRIENDS_ROUTE = "/ps5-dashboard/friends";
+export const CAPTURES_ROUTE = "/ps5-dashboard/captures";
+
+/** Opens the PS5 game hub (hero, trophies, friends, actions) instead of Steam's app page. */
+export function openGameHub(app: App) {
+  Navigation.Navigate(`${GAME_ROUTE}/${app.appid}`);
+}
+
+/** Opens the PS5 trophy screen for a game. */
+export function openTrophies(app: App) {
+  Navigation.Navigate(`${TROPHIES_ROUTE}/${app.appid}`);
+}
+
+export function openFriends() {
+  Navigation.Navigate(FRIENDS_ROUTE);
+}
+
+/** The PS5 capture gallery and its full-screen viewer. */
+export function openCaptures() {
+  Navigation.Navigate(CAPTURES_ROUTE);
+}
+
+/** The live app overview for an appid, or undefined when Steam doesn't know it. */
+export function appByAppId(appid: number): App | undefined {
+  try {
+    const overview = appStore.GetAppOverviewByAppID(appid);
+    if (overview) return overview;
+  } catch {
+    // fall through to the collection scan
+  }
+  for (const list of [gameApps(), softwareApps(), nonSteamApps()]) {
+    const hit = list.find((app) => app.appid === appid);
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 /** Game Mode routes, as Steam's own menus open them ("/media" alone renders an empty page). */
 export const ROUTES = {

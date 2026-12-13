@@ -18,12 +18,12 @@ export const PS5_CSS = `
      by the same factor to keep the screen exactly full. */
   zoom: var(--psd-scale, 1);
   position: absolute; top: 0; left: 0; width: 100%; height: calc(100vh / var(--psd-scale, 1));
-  overflow: hidden; color: #fff;
+  overflow: hidden; overflow: clip; color: #fff;
   background: radial-gradient(ellipse at 85% -10%, color-mix(in srgb, var(--psd-ca) 55%, #04060c) 0%, #070b16 45%, #04060c 80%);
   font-family: "SST", "SST Pro", "SST W55 Regular", "Noto Sans", sans-serif;
 }
 .psd-root * { box-sizing: border-box; }
-.psd-content { position: absolute; inset: 0; }
+.psd-content { position: absolute; inset: 0; overflow: clip; }
 .psd-page { position: absolute; top: calc(var(--psd-topbar, 46px) + 10vh); left: 0; right: 0; bottom: 0; }
 
 /* ---------- top: Games / Media on the left (L1 / R1), icons on the right ---------- */
@@ -479,4 +479,187 @@ export const PS5_CSS = `
 .psd-card-icon svg { display: block; }
 .psd-card-title { font-size: 2.4vh; font-weight: 600; }
 .psd-card-desc { margin-top: 0.4vh; font-size: 1.7vh; opacity: 0.75; }
+
+/* ---------- plugin route pages: game hub, trophies, friends, captures ---------- */
+.psd-route-page {
+  position: absolute; top: calc(var(--psd-topbar, 46px) + 5vh); left: 4vw; right: 4vw; bottom: 1.5vh;
+  overflow-y: auto; overflow-x: hidden; overflow-x: clip; scrollbar-width: none; padding: 1.2vh 0.8vh 4vh;
+}
+.psd-route-page::-webkit-scrollbar { display: none; }
+.psd-route-head { display: flex; align-items: center; gap: 1.6vh; margin-bottom: 2.4vh; min-height: 5vh; }
+/* The page is a scroll clip, so the wide PS5 focus glow reaches the edge and is shaved off. The header
+   back button gets a tight ring and no scale instead, which stays inside the box at any position. */
+.psd-route-head > .psd-button::after { box-shadow: 0 0 0 0.28vh var(--psd-focus); }
+.psd-route-head > .psd-button.psd-focused { transform: none; }
+.psd-route-icon { font-size: 3vh; line-height: 1; display: flex; align-items: center; }
+.psd-route-game-icon { width: 9vh; height: auto; border-radius: calc(var(--psd-cr) * 0.6); }
+.psd-route-heading { min-width: 0; flex: 1; }
+.psd-route-title {
+  font-size: 2.8vh; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.psd-route-sub { margin-top: 0.3vh; font-size: 1.5vh; color: rgba(255,255,255,0.62); }
+.psd-route-action { margin-left: auto; display: flex; align-items: center; gap: 0.4vh; white-space: nowrap; }
+.psd-route-empty { padding: 4vh 0; color: rgba(255,255,255,0.55); font-size: 1.7vh; }
+.psd-vlist { display: flex; flex-direction: column; gap: 0.8vh; }
+
+/* Progress line under a home/library tile, like the PS5's activity bar. */
+.psd-tile-progress {
+  position: absolute; left: 8%; right: 8%; bottom: 5%; height: 0.35vh; border-radius: 999px;
+  background: rgba(255,255,255,0.22); overflow: hidden; pointer-events: none;
+}
+.psd-tile-progress > div {
+  width: 100%; height: 100%; transform-origin: 0 50%; border-radius: inherit;
+  background: linear-gradient(90deg, var(--psd-ca), color-mix(in srgb, var(--psd-ca) 40%, #fff));
+}
+
+/* Trophy tiers: the console's four colors. */
+.psd-tier-platinum { --psd-tier: #8fe3f2; }
+.psd-tier-gold { --psd-tier: #e5c04b; }
+.psd-tier-silver { --psd-tier: #c2ccd8; }
+.psd-tier-bronze { --psd-tier: #c8855a; }
+
+.psd-trophy-overview { display: flex; flex-wrap: wrap; gap: 2vh; margin-bottom: 2vh; }
+.psd-trophy-total {
+  flex: 1 1 24vh; padding: 1.6vh 2vh; border-radius: var(--psd-cr);
+  background: rgba(255,255,255,0.06); display: flex; flex-direction: column; justify-content: center; gap: 0.6vh;
+}
+.psd-trophy-total-pct { font-size: 4.4vh; font-weight: 700; line-height: 1; }
+.psd-trophy-total-bar { height: 0.7vh; }
+.psd-tier-cards { flex: 2 1 46vh; display: flex; gap: 1.2vh; }
+.psd-tier-card {
+  flex: 1; display: flex; align-items: center; gap: 1vh; padding: 1.2vh 1.4vh;
+  border-radius: var(--psd-cr); color: var(--psd-tier);
+  background: color-mix(in srgb, var(--psd-tier) 14%, rgba(255,255,255,0.04));
+}
+.psd-tier-card svg { font-size: 2.6vh; flex: 0 0 auto; }
+.psd-tier-card-count { font-size: 2.2vh; font-weight: 700; color: #fff; line-height: 1.1; }
+.psd-tier-card-count span { font-size: 1.5vh; opacity: 0.55; font-weight: 500; }
+.psd-tier-card-label { font-size: 1.2vh; text-transform: uppercase; letter-spacing: 0.06em; }
+.psd-trophy-filters { margin: 0.6vh 0 1.4vh; }
+.psd-trophy { display: flex; align-items: center; gap: 1.6vh; padding: 1.3vh 1.8vh; border-radius: var(--psd-cr); background: rgba(255,255,255,0.05); }
+.psd-trophy.psd-focused {
+  background: rgba(255,255,255,0.1);
+  /* Inset: the full-width rows sit against the page's scroll clip, where an outer ring loses its edge. */
+  box-shadow: inset 0 0 0 3px var(--psd-focus);
+}
+.psd-trophy-icon {
+  width: 5vh; height: 5vh; flex: 0 0 auto; border-radius: 1.2vh;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  font-size: 2.6vh; color: var(--psd-tier);
+  background: color-mix(in srgb, var(--psd-tier) 22%, transparent);
+}
+.psd-trophy-icon img { width: 100%; height: 100%; object-fit: cover; }
+.psd-trophy-body { flex: 1; min-width: 0; }
+.psd-trophy-name { font-size: 1.9vh; font-weight: 600; }
+.psd-trophy-desc {
+  margin-top: 0.2vh; font-size: 1.45vh; color: rgba(255,255,255,0.62);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.psd-trophy-meta { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4vh; }
+.psd-tier-pill {
+  font-size: 1.2vh; font-weight: 700; padding: 0.2vh 1vh; border-radius: 999px;
+  color: #08101c; background: var(--psd-tier); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.psd-trophy-rarity { font-size: 1.3vh; color: rgba(255,255,255,0.55); }
+.psd-trophy.psd-locked { opacity: 0.62; }
+.psd-trophy.psd-locked.psd-focused { opacity: 1; }
+.psd-trophy-progress { display: flex; align-items: center; gap: 1vh; margin-top: 0.4vh; font-size: 1.3vh; color: rgba(255,255,255,0.6); }
+.psd-trophy-progress .psd-bar { flex: 1; }
+
+/* Game hub */
+.psd-hub-hero {
+  position: relative; height: 36vh; border-radius: calc(var(--psd-cr) * 1.3); overflow: hidden; margin-bottom: 2vh;
+}
+.psd-hub-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.psd-hub-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(4,6,12,0.9) 0%, rgba(4,6,12,0.35) 58%, rgba(4,6,12,0.05) 100%),
+    linear-gradient(0deg, rgba(4,6,12,0.75), transparent 55%);
+}
+.psd-hub-hero-body { position: absolute; left: 3vh; right: 3vh; bottom: 2.4vh; }
+.psd-hub-logo { display: block; max-width: 42vh; max-height: 12vh; object-fit: contain; object-position: left bottom; }
+.psd-hub-title { font-size: 4vh; font-weight: 700; }
+.psd-hub-sub {
+  margin: 0.8vh 0 1.6vh; font-size: 1.55vh; color: rgba(255,255,255,0.72);
+  text-shadow: 0 1px 6px rgba(0,0,0,0.6);
+}
+.psd-hub-stats { display: flex; gap: 1.4vh; margin-bottom: 2vh; }
+.psd-hub-stat { flex: 1; padding: 1.4vh 1.8vh; border-radius: var(--psd-cr); background: rgba(255,255,255,0.06); }
+.psd-hub-stat-accent {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--psd-ca) 65%, #0b1220), color-mix(in srgb, var(--psd-ca) 28%, #0b1220));
+}
+.psd-hub-stat-value { font-size: 2.6vh; font-weight: 700; line-height: 1.1; }
+.psd-hub-stat-label { margin-top: 0.2vh; font-size: 1.35vh; color: rgba(255,255,255,0.62); }
+.psd-hub-trophy-link {
+  flex: 2; padding: 1.4vh 1.8vh; border-radius: var(--psd-cr); background: rgba(255,255,255,0.06);
+}
+.psd-hub-trophy-link.psd-focused { background: rgba(255,255,255,0.11); box-shadow: var(--psd-cglow); }
+.psd-hub-trophy-head { display: flex; align-items: center; gap: 0.8vh; margin-bottom: 0.8vh; font-size: 1.6vh; font-weight: 600; }
+.psd-hub-trophy-head svg { color: #e5c04b; }
+.psd-hub-trophy-pct { margin-left: auto; font-weight: 700; }
+.psd-hub-trophy-tiers { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 0.8vh; }
+.psd-tier-text { font-size: 1.25vh; color: var(--psd-tier); }
+.psd-hub-section { margin-top: 2.4vh; }
+.psd-hub-section-head { display: flex; align-items: center; justify-content: space-between; gap: 2vh; margin-bottom: 1vh; }
+.psd-hub-trophies { margin-bottom: 1vh; }
+.psd-hub-actions { display: flex; align-items: center; gap: 1.2vh; margin-top: 2vh; }
+.psd-hub-updated { margin-left: auto; font-size: 1.35vh; color: rgba(255,255,255,0.5); }
+
+/* Friends hub */
+.psd-friend { display: flex; align-items: center; gap: 1.6vh; padding: 1.1vh 1.6vh; border-radius: var(--psd-cr); background: rgba(255,255,255,0.05); }
+.psd-friend.psd-focused {
+  background: rgba(255,255,255,0.11);
+  box-shadow: inset 0 0 0 3px var(--psd-focus);
+}
+.psd-friend-avatar {
+  position: relative; width: 5vh; height: 5vh; flex: 0 0 auto; border-radius: 50%;
+  background: #141a28; display: flex; align-items: center; justify-content: center;
+}
+.psd-friend-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.psd-friend-dot {
+  position: absolute; right: -0.1vh; bottom: -0.1vh; width: 1.4vh; height: 1.4vh;
+  border-radius: 50%; box-shadow: 0 0 0 0.3vh #0a0f19;
+}
+.psd-friend-dot.psd-online { background: #48c774; }
+.psd-friend-dot.psd-ingame { background: #0070d1; }
+.psd-friend-dot.psd-offline { background: #5b6472; }
+.psd-friend-body { flex: 1; min-width: 0; }
+.psd-friend-name { font-size: 2vh; font-weight: 600; }
+.psd-friend-status { display: flex; align-items: center; gap: 0.6vh; font-size: 1.5vh; color: rgba(255,255,255,0.6); }
+.psd-friend-status.psd-playing { color: #8fd0ff; }
+.psd-friend-game { width: 8vh; border-radius: 0.7vh; }
+.psd-friend-more { font-size: 2.2vh; color: rgba(255,255,255,0.4); }
+.psd-friend-group-title {
+  margin: 1.6vh 0 0.6vh; display: flex; gap: 0.8vh;
+  font-size: 1.4vh; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.5);
+}
+.psd-friend-group-title span { opacity: 0.6; }
+
+/* Captures */
+.psd-captures-grid { display: grid; grid-template-columns: repeat(auto-fill, 30vh); gap: 1.4vh; align-content: start; padding-bottom: 4vh; }
+.psd-capture-card {
+  position: relative; height: 17vh; border-radius: var(--psd-cr); overflow: hidden; background: #111725;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.psd-capture-card img { width: 100%; height: 100%; object-fit: cover; }
+.psd-capture-card.psd-focused { transform: scale(1.03); box-shadow: var(--psd-cglow); }
+.psd-capture-date {
+  position: absolute; left: 0.6vh; bottom: 0.6vh; padding: 0.2vh 0.7vh; border-radius: 0.5vh;
+  font-size: 1.15vh; background: rgba(0,0,0,0.62);
+}
+.psd-capture-empty { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 4vh; color: rgba(255,255,255,0.3); }
+.psd-route-page.psd-viewer-open { overflow: hidden; }
+.psd-viewer {
+  position: absolute; z-index: 30; background: #000;
+  inset: calc(-1 * (var(--psd-topbar, 46px) + 5vh)) -4vw -1.5vh -4vw;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.psd-viewer-focus { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.psd-viewer-image { max-width: 96%; max-height: 92%; object-fit: contain; transition: transform 160ms ease; }
+.psd-viewer-missing { position: absolute; font-size: 8vh; color: rgba(255,255,255,0.25); }
+.psd-viewer-hint {
+  position: absolute; left: 3vh; bottom: 2vh; display: flex; gap: 2vh; z-index: 31;
+  font-size: 1.5vh; color: rgba(255,255,255,0.7); pointer-events: none;
+}
 `;

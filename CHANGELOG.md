@@ -2,6 +2,18 @@
 
 ## 1.13.0
 
+- **Game hub.** Options (Y) on a tile, or the new round button next to Play, opens a PS5-style game page: hero
+  art and logo, Play/Resume and the game menu, the info cards, trophy progress and the latest trophies, and a
+  shortcut to the store and Steam's achievement page.
+- **Trophies.** Steam achievements are shown as PS5 trophies — platinum for completing the set, gold/silver/
+  bronze from global rarity — with earned/locked filters, unlock dates and a per-tier summary. A thin progress
+  line under home and library tiles shows each game's completion.
+- **Friends hub.** The top-bar friends icon now opens a PS5-style list grouped by playing / online / offline,
+  with chat on A and the Steam profile on Options.
+- **Captures.** A new gallery lists local screenshots and opens a full-screen viewer with bumper/arrow
+  navigation, zoom (Y) and panning with the d-pad.
+- **Home rows.** The panel can choose which of Favorites / Installed / Shortcuts appears under the game info
+  and in which order.
 - **Quick Access and the Steam menu reach the top again.** Steam reserves the top bar's height at the top
   of both menus (`--basicui-header-height`, 40px fallback) — with the bar hidden that was an empty strip and
   the menus started ~40px down. The variable is zeroed while a PS5 screen is showing, for both the embedded

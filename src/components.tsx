@@ -2,7 +2,8 @@ import { Focusable, GamepadButton, GamepadEvent, NavEntryPositionPreferences } f
 import { Component, ReactNode, RefObject, useEffect, useRef, useState } from "react";
 
 import { t } from "./i18n";
-import { APP_TYPE_SHORTCUT, App, heroUrls, launch, openDetails, openGameMenu, portraitUrls, runningAppId } from "./steam";
+import { useTrophyProgress } from "./gameinfo";
+import { APP_TYPE_SHORTCUT, App, heroUrls, launch, openGameHub, openGameMenu, portraitUrls, runningAppId } from "./steam";
 
 export const FOCUSED_CLASS = "psd-focused";
 /** Room kept between a focused tile and the edge of its row or grid, in px. */
@@ -56,8 +57,11 @@ export function useFocusReveal(root: RefObject<HTMLElement | null>) {
         // The home row moves itself (see Ps5Home's slideTo), so it's left alone here.
         const row = target.closest<HTMLElement>(".psd-row, .psd-chips");
         if (row && !row.classList.contains("psd-row-anchor")) keepInView(row, target, "x");
-        const column = target.closest<HTMLElement>(".psd-grid, .psd-cards");
+        const column = target.closest<HTMLElement>(".psd-grid, .psd-cards, .psd-vlist");
         if (column) keepInView(column, target, "y");
+        // Route pages (trophies, friends, captures) scroll as one vertical page.
+        const page = target.closest<HTMLElement>(".psd-route-page");
+        if (page) keepInView(page, target, "y");
         target.__psdFocus?.();
       }
     });
@@ -78,6 +82,8 @@ interface TileProps {
   okLabel?: string;
   children: ReactNode;
   badge?: ReactNode;
+  /** 0–1: draws the PS5's thin progress line along the bottom of the art. */
+  progress?: number;
   className?: string;
 }
 
@@ -127,6 +133,11 @@ export function Tile(p: TileProps) {
           </div>
         )}
         <div className="psd-tile-art">{p.children}</div>
+        {p.progress !== undefined && p.progress > 0 && (
+          <div className="psd-tile-progress">
+            <div style={{ transform: `scaleX(${Math.max(0, Math.min(1, p.progress))})` }} />
+          </div>
+        )}
         <div className="psd-tile-ring" />
         {p.badge}
       </div>
@@ -150,6 +161,7 @@ export function GameTile({
 }) {
   const running = runningAppId() === app.appid;
   const playable = app.installed || app.app_type === APP_TYPE_SHORTCUT;
+  const progress = useTrophyProgress(app);
   return (
     <Tile
       size={size}
@@ -157,11 +169,12 @@ export function GameTile({
       preferredFocus={preferredFocus}
       onFocus={(el) => onFocus?.(app, el)}
       onActivate={() => launch(app)}
-      onOptions={() => openDetails(app)}
+      onOptions={() => openGameHub(app)}
       onMenu={(anchor) => openGameMenu(app, anchor)}
       okLabel={running ? t.resume : playable ? t.play : t.viewGame}
       className={playable ? "" : "psd-not-installed"}
       badge={running ? <div className="psd-badge">{t.running}</div> : undefined}
+      progress={progress ? progress.done / progress.total : undefined}
     >
       <Art
         className="psd-cover"

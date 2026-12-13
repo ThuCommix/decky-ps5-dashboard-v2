@@ -32,12 +32,17 @@ bash scripts/package.sh   # build + ps5-dashboard.zip (Decky "Install from ZIP" 
 | `src/injector.ts` | Finds Steam's Game Mode windows/popups and injects the palette; keepalive re-injects. |
 | `src/Shell.tsx` | Tab bar (Games/Media, L1/R1), top icons (search, settings, power, avatar, battery, clock), page switching. |
 | `src/Ps5Home.tsx` | The home screen: top tile row, hero (game info + Play), info cards segment, lower rows. |
-| `src/InfoCards.tsx` | `GameCards` (HLTB/playtime/reviews/achievements) and `ActionCards` (Store/Library shortcuts). |
+| `src/GameHub.tsx` | The PS5 game page (hero, stats, cards, recent trophies), route `/ps5-dashboard/game/:appid`. |
+| `src/Trophies.tsx` | Trophy screen + `TrophyRow` (also used by the hub), route `/ps5-dashboard/trophies/:appid`. |
+| `src/Friends.tsx` | Friends hub, route `/ps5-dashboard/friends`. `src/Captures.tsx`: gallery + full-screen viewer, `/ps5-dashboard/captures`. |
+| `src/RoutePage.tsx` | Frame + `PageHeader` (back arrow/title) shared by the four subpages. |
+| `src/InfoCards.tsx` | `GameCards` (HLTB/playtime/reviews/trophies) and `ActionCards` (Store/Library shortcuts). |
 | `src/components.tsx` | `Focusable` wrappers, `useFocusHook`, `Row`, tiles, `Button`. |
 | `src/Library.tsx` | Game Library grid with filter chips. |
-| `src/steam.ts` | Steam app queries, launch, routes, menus. `src/gameinfo.ts`: playtime/HLTB/achievements hooks. |
+| `src/steam.ts` | Steam app queries, launch, routes, menus. `src/gameinfo.ts`: playtime/HLTB/trophy hooks. |
+| `src/hooks/useFriendList.ts` | Live FriendsUI list for the friends hub. `src/hooks/useCaptures.ts`: local screenshots. |
 | `src/i18n.ts` + `src/locales/*.ts` | Translations, one file per language; always emit user-facing strings via `t.*`, never hardcoded. |
-| `src/settings.ts` | Settings (incl. `uiScale`, `infoCards`, `hltb`, `openSteamLibrary`, hide-top-bar). |
+| `src/settings.ts` | Settings (incl. `uiScale`, `infoCards`, `hltb`, `openSteamLibrary`, hide-top-bar, `homeRows`). |
 | `main.py`, `py_modules/` | Python backend: HowLongToBeat lookup with on-disk cache (`hltb_client.py`). |
 
 ## The scaling model — READ THIS BEFORE TOUCHING LAYOUT
@@ -271,3 +276,30 @@ With no active transfer, the page's top current-download banner is collapsed by 
 them), so the list starts at the top instead of under an empty band. Steam's own bar (search, clock,
 status icons) is hidden on this page too — `html:has(downloads.DownloadsPage)` in the `hideTopStatus`
 block, with `--basicui-header-height` zeroed — while every other Steam page keeps it.
+
+### Plugin subpages (game hub, trophies, friends, captures)
+
+- Registered as Steam routes in `index.tsx` (`GAME_ROUTE/:appid`, `TROPHIES_ROUTE/:appid`, `FRIENDS_ROUTE`,
+  `CAPTURES_ROUTE`) and removed on dismount. `appid` comes from `@decky/ui`'s `useParams`, which is a runtime
+  lookup and can be missing — `useRouteAppId()` guards it. The route component renders
+  `<Ps5Shell page={...} />`: `Ps5Shell` skips the Games/Media tab bar for `page`, keeps the top icons and
+  the zoom/root stylesheet, and leaves B to Steam's router.
+- Every page goes through `RoutePage`/`PageHeader` (`src/RoutePage.tsx`), which gives the back arrow and
+  title line. `useFocusReveal` scrolls `.psd-route-page` vertically (added to its selector list in
+  `components.tsx`), so any new focusable row inside a page is revealed.
+- Trophy data lives in `gameinfo.ts`: `GetMyAchievementsForApp` returns the full `AppAchievement[]`
+  (`flAchieved` is 0–100 global rarity, `bHidden` is only until unlock, `rtUnlocked` is RTime seconds).
+  One 5-minute cache serves the card, the trophy screen and the tile progress. `parseTrophies()` adds the
+  synthetic platinum and derives gold/silver/bronze from rarity. Tiles read `appDetailsStore.GetAchievements`
+  synchronously first; only when it has nothing is the full lookup queued (`MAX_CONCURRENT_TROPHY_LOADS`)
+  after 400 ms. Don't fire an achievement request per tile without that cache/queue.
+- TS trophy names/descriptions come from Steam already localized; new UI strings must be added to every
+  locale in `src/locales/` (the `Strings` type enforces it).
+- Friends: `useFriendList` reads `friendStore.allFriends` (CPlayer → persona) and listens to persona/game
+  callbacks plus a 15 s visible poll; A opens `WebChat.ShowFriendChatDialog`, Options the community profile.
+  There is no typed join-friend-game API, so don't fake one.
+- Captures: `GetAllLocalScreenshots()` + `GetLocalScreenshotPath`; `strUrl` is used when present, `file://`
+  as the fallback. `GameSessions.RegisterForScreenshotNotification` plus a 30 s poll refresh the grid. The
+  viewer takes focus explicitly and owns every dpad direction (pan when zoomed, navigate when not).
+- Home rows: `settings.homeRows` is an ordered list of `favorites | installed | shortcuts`; the panel has
+  three slot dropdowns (`setHomeRowSlot` dedupes and moves), and `LowerRows` renders only what is listed.

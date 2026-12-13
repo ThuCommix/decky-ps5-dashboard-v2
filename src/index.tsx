@@ -8,27 +8,42 @@ import {
   SliderField,
   ToggleField,
   staticClasses,
+  useParams,
 } from "@decky/ui";
 import { useState } from "react";
 import { FaCoffee, FaPlaystation } from "react-icons/fa";
 
 import { resolveClasses, ResolvedClasses } from "./classes";
 import { Fallback } from "./components";
+import { CapturesPage } from "./Captures";
+import { FriendsPage } from "./Friends";
+import { GameHubPage } from "./GameHub";
 import { locale, t } from "./i18n";
 import { applyCss, removeCss } from "./injector";
 import {
   ACCENTS,
   BackgroundMode,
+  HOME_ROW_IDS,
   accentColor,
   DEFAULT_SETTINGS,
   FocusStyle,
+  HomeRowSlot,
   Settings,
   setCurrentSettings,
+  setHomeRowSlot,
   withDefaults,
 } from "./settings";
-import { LIBRARY_ROUTE, openDonate } from "./steam";
+import {
+  CAPTURES_ROUTE,
+  FRIENDS_ROUTE,
+  GAME_ROUTE,
+  LIBRARY_ROUTE,
+  TROPHIES_ROUTE,
+  openDonate,
+} from "./steam";
 import { buildCss } from "./theme";
 import { Ps5Shell } from "./Shell";
+import { TrophiesPage } from "./Trophies";
 
 /** Shown in the panel so you can tell which build Steam has loaded. Kept in sync with package.json by scripts/package.sh. */
 const VERSION = "1.13.0";
@@ -47,6 +62,19 @@ let unloaded = false;
 
 const HOME_ROUTE = "/library/home";
 const LibraryRoute = () => <Ps5Shell initialTab="library" />;
+/** `useParams` is a runtime lookup inside @decky/ui and can be missing; never let that take the screen down. */
+function useRouteAppId(): number {
+  try {
+    const params = useParams<{ appid?: string }>();
+    return Number(params?.appid) || 0;
+  } catch {
+    return 0;
+  }
+}
+const GameRoute = () => <Ps5Shell page={<GameHubPage appid={useRouteAppId()} />} />;
+const TrophiesRoute = () => <Ps5Shell page={<TrophiesPage appid={useRouteAppId()} />} />;
+const FriendsRoute = () => <Ps5Shell page={<FriendsPage />} />;
+const CapturesRoute = () => <Ps5Shell page={<CapturesPage />} />;
 type RoutePatch = Parameters<typeof routerHook.addPatch>[1];
 let homePatch: RoutePatch | undefined;
 
@@ -342,6 +370,26 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
 
+      <PanelSection title={t.homeRowsSection}>
+        {[0, 1, 2].map((slot) => (
+          <PanelSectionRow key={slot}>
+            <DropdownItem
+              label={t.homeRowSlot(slot + 1)}
+              rgOptions={[
+                ...HOME_ROW_IDS.map((id) => ({
+                  data: id,
+                  label:
+                    id === "favorites" ? t.rowFavorites : id === "installed" ? t.rowInstalled : t.rowShortcuts,
+                })),
+                { data: "none", label: t.homeRowHidden },
+              ]}
+              selectedOption={st.homeRows[slot] ?? "none"}
+              onChange={(o) => change({ homeRows: setHomeRowSlot(st.homeRows, slot, o.data as HomeRowSlot) })}
+            />
+          </PanelSectionRow>
+        ))}
+      </PanelSection>
+
       <PanelSection title={t.layoutSection}>
         <PanelSectionRow>
           <ToggleField
@@ -423,6 +471,10 @@ function Content() {
 export default definePlugin(() => {
   unloaded = false;
   routerHook.addRoute(LIBRARY_ROUTE, LibraryRoute, { exact: true });
+  routerHook.addRoute(`${GAME_ROUTE}/:appid`, GameRoute);
+  routerHook.addRoute(`${TROPHIES_ROUTE}/:appid`, TrophiesRoute);
+  routerHook.addRoute(FRIENDS_ROUTE, FriendsRoute, { exact: true });
+  routerHook.addRoute(CAPTURES_ROUTE, CapturesRoute, { exact: true });
   startClassRetry();
   // Render only once stored settings are in, so a disabled theme never flashes on at boot.
   getSettings()
@@ -442,6 +494,10 @@ export default definePlugin(() => {
       if (retryTimer !== undefined) window.clearInterval(retryTimer);
       syncHomePatch();
       routerHook.removeRoute(LIBRARY_ROUTE);
+      routerHook.removeRoute(`${GAME_ROUTE}/:appid`);
+      routerHook.removeRoute(`${TROPHIES_ROUTE}/:appid`);
+      routerHook.removeRoute(FRIENDS_ROUTE);
+      routerHook.removeRoute(CAPTURES_ROUTE);
       removeCss();
     },
   };

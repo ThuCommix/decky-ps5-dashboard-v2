@@ -3,6 +3,11 @@ import { t } from "./i18n";
 export type BackgroundMode = "art" | "gradient" | "dark";
 export type FocusStyle = "white" | "accent";
 
+/** The rows under the game info, in the order the PS5 home would show them. */
+export const HOME_ROW_IDS = ["favorites", "installed", "shortcuts"] as const;
+export type HomeRowId = (typeof HOME_ROW_IDS)[number];
+export type HomeRowSlot = HomeRowId | "none";
+
 export interface Settings {
   enabled: boolean;
   /** Replace Steam's home with the plugin's PS5-style home screen. */
@@ -44,6 +49,8 @@ export interface Settings {
   topDownloads: boolean;
   topNotifications: boolean;
   topFriends: boolean;
+  /** Rows shown under the home game info, in order. A row left out is hidden. */
+  homeRows: HomeRowId[];
 }
 
 /** PlayStation blues plus the DualSense / console cover colors. */
@@ -82,7 +89,28 @@ export const DEFAULT_SETTINGS: Settings = {
   topDownloads: true,
   topNotifications: true,
   topFriends: true,
+  homeRows: [...HOME_ROW_IDS],
 };
+
+/** Drops unknown/duplicate entries from a stored row list, keeping the saved order. */
+export function normalizeHomeRows(value: unknown): HomeRowId[] {
+  const list = Array.isArray(value) ? value : HOME_ROW_IDS;
+  const out: HomeRowId[] = [];
+  for (const id of list) {
+    if (HOME_ROW_IDS.includes(id as HomeRowId) && !out.includes(id as HomeRowId)) out.push(id as HomeRowId);
+  }
+  return out;
+}
+
+/**
+ * Puts `value` in slot `slot` of the row order, or removes the slot when "none" is picked. Choosing a
+ * row that is already somewhere else moves it rather than showing it twice.
+ */
+export function setHomeRowSlot(rows: HomeRowId[], slot: number, value: HomeRowSlot): HomeRowId[] {
+  const next = rows.filter((id, i) => i !== slot && id !== value);
+  if (value !== "none") next.splice(Math.min(slot, next.length), 0, value);
+  return next;
+}
 
 export function accentColor(id: string): string {
   return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
@@ -90,7 +118,9 @@ export function accentColor(id: string): string {
 
 /** Fill in any keys missing from stored settings (e.g. after an update adds a new option). */
 export function withDefaults(stored: Partial<Settings> | null | undefined): Settings {
-  return { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+  const merged = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+  merged.homeRows = normalizeHomeRows(merged.homeRows);
+  return merged;
 }
 
 let current: Settings = DEFAULT_SETTINGS;

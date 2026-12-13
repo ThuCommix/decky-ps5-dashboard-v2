@@ -86,6 +86,17 @@ is here; on top of it this fork adds:
   remembers both. Library duration, size and clock formatting follow Steam's language.
 - **Diagnostics.** The panel shows any Steam class modules the current client didn't provide, with a copyable debug
   report for issue reports.
+- **A PS5 game hub.** Options (Y) on any tile — or the new button next to Play — opens a game page with hero art,
+  Play/Resume, the info cards, trophy progress and recent trophies, instead of dropping into Steam's app details.
+- **Trophy screens.** A game's achievements become PS5 trophies: platinum for finishing the set, gold/silver/bronze
+  by global rarity, with earned/locked filters and unlock dates. A thin progress line under home and library tiles
+  shows how far along each game is.
+- **A Friends hub.** The top-bar friends icon opens a PS5-style list: who's playing what, who's online, and the rest
+  offline; A opens the chat, Options opens the profile.
+- **A capture gallery and viewer.** Media → Captures lists local screenshots and opens them full screen with
+  previous/next, zoom and pan.
+- **Home row order.** The settings let you choose which of Favorites / Installed / Shortcuts appears and in what
+  order under the game info.
 
 ## Screenshots
 

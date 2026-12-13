@@ -25,6 +25,7 @@ import { useDataVersion } from "./hooks/useLiveData";
 import { useFriendsPlaying } from "./hooks/useFriends";
 import { useSettings } from "./hooks/useSettings";
 import { t } from "./i18n";
+import { HomeRowId } from "./settings";
 import {
   APP_TYPE_SHORTCUT,
   App,
@@ -37,6 +38,8 @@ import {
   lastPlayedText,
   launch,
   logoUrls,
+  openCaptures,
+  openGameHub,
   openGameMenu,
   openStore,
   playtimeText,
@@ -207,6 +210,9 @@ function GameInfo({ pick, onFocus }: { pick?: Pick; onFocus: () => void }) {
           <Button round label={t.moreOptions} onActivate={(anchor) => openGameMenu(app, anchor)} onFocus={onFocus}>
             <MdMoreHoriz />
           </Button>
+          <Button round label={t.gameHub} onActivate={() => openGameHub(app)} onFocus={onFocus}>
+            <MdGridView />
+          </Button>
         </Focusable>
       </div>
     </div>
@@ -236,6 +242,8 @@ interface TopRowProps {
 interface LowerRowsProps {
   favorites: App[];
   installed: App[];
+  /** Home-row order from settings; a row that is not listed is hidden. */
+  rows: HomeRowId[];
   goTab: GoTab;
   onLowerRow: (el: HTMLElement) => void;
 }
@@ -285,40 +293,50 @@ function SeeAll({ onFocus, onActivate }: { onFocus: (el: HTMLElement) => void; o
 }
 
 /** The rows further down, under the game info. Same memo trick as TopRow. */
-const LowerRows = memo(function LowerRows({ favorites, installed, goTab, onLowerRow }: LowerRowsProps) {
+const LowerRows = memo(function LowerRows({ favorites, installed, rows, goTab, onLowerRow }: LowerRowsProps) {
+  const shortcuts = [
+    { icon: <IoLibrary />, label: t.library, go: () => goTab("library") },
+    { icon: <FaSteam />, label: t.steamLibrary, go: () => Navigation.Navigate(ROUTES.library) },
+    { icon: <MdShoppingBag />, label: t.storeTitle, go: () => openStore() },
+    { icon: <MdDownload />, label: t.downloads, go: () => Navigation.Navigate(ROUTES.downloads) },
+    { icon: <MdPhotoLibrary />, label: t.media, go: () => openCaptures() },
+    { icon: <MdSearch />, label: t.search, go: () => Navigation.Navigate(ROUTES.search) },
+    { icon: <MdSettings />, label: t.settings, go: () => Navigation.Navigate(ROUTES.settings) },
+  ];
   return (
     <>
-      {favorites.length > 0 && (
-        <Row title={t.rowFavorites}>
-          {favorites.map((app) => (
-            <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
-          ))}
-          <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "favorites")} />
-        </Row>
-      )}
-
-      {installed.length > 0 && (
-        <Row title={t.rowInstalled}>
-          {installed.map((app) => (
-            <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
-          ))}
-          <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "installed")} />
-        </Row>
-      )}
-
-      <Row title={t.rowShortcuts}>
-        {[
-          { icon: <IoLibrary />, label: t.library, go: () => goTab("library") },
-          { icon: <FaSteam />, label: t.steamLibrary, go: () => Navigation.Navigate(ROUTES.library) },
-          { icon: <MdShoppingBag />, label: t.storeTitle, go: () => openStore() },
-          { icon: <MdDownload />, label: t.downloads, go: () => Navigation.Navigate(ROUTES.downloads) },
-          { icon: <MdPhotoLibrary />, label: t.media, go: () => Navigation.Navigate(ROUTES.media) },
-          { icon: <MdSearch />, label: t.search, go: () => Navigation.Navigate(ROUTES.search) },
-          { icon: <MdSettings />, label: t.settings, go: () => Navigation.Navigate(ROUTES.settings) },
-        ].map((s) => (
-          <ActionTile key={s.label} icon={s.icon} label={s.label} size="small" onFocus={onLowerRow} onActivate={s.go} />
-        ))}
-      </Row>
+      {rows.map((id) => {
+        if (id === "favorites" && favorites.length > 0) {
+          return (
+            <Row key={id} title={t.rowFavorites}>
+              {favorites.map((app) => (
+                <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
+              ))}
+              <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "favorites")} />
+            </Row>
+          );
+        }
+        if (id === "installed" && installed.length > 0) {
+          return (
+            <Row key={id} title={t.rowInstalled}>
+              {installed.map((app) => (
+                <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
+              ))}
+              <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", "installed")} />
+            </Row>
+          );
+        }
+        if (id === "shortcuts") {
+          return (
+            <Row key={id} title={t.rowShortcuts}>
+              {shortcuts.map((s) => (
+                <ActionTile key={s.label} icon={s.icon} label={s.label} size="small" onFocus={onLowerRow} onActivate={s.go} />
+              ))}
+            </Row>
+          );
+        }
+        return null;
+      })}
     </>
   );
 });
@@ -441,7 +459,13 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
         <div className="psd-home-cards">
           <HeroCards pick={pick} onFocus={onCardsFocus} />
         </div>
-        <LowerRows favorites={favorites} installed={installed} goTab={goTab} onLowerRow={onLowerRow} />
+        <LowerRows
+          favorites={favorites}
+          installed={installed}
+          rows={settings.homeRows}
+          goTab={goTab}
+          onLowerRow={onLowerRow}
+        />
         <div className="psd-bottom-space" />
       </Focusable>
     </>
