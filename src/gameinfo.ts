@@ -1,9 +1,13 @@
 import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 
-import { locale, t } from "./i18n";
+import { useDataVersion } from "./hooks/useLiveData";
 import { currentSettings } from "./settings";
-import { APP_TYPE_SHORTCUT, App } from "./steam";
+import { APP_TYPE_SHORTCUT, App, gameApps } from "./steam";
+import { parseTrophies, TrophySet } from "./trophyParse";
+
+export { formatBytes, formatDuration } from "./format";
+export type { Trophy, TrophySet, TrophyTier } from "./trophyParse";
 
 declare const SteamClient: any;
 
@@ -33,34 +37,6 @@ export interface Achievements {
   total: number;
   /** The last few unlocked, newest first. */
   recent: { name: string; image: string }[];
-}
-
-export type TrophyTier = "platinum" | "gold" | "silver" | "bronze";
-
-export interface Trophy {
-  id: string;
-  name: string;
-  description: string;
-  image: string;
-  /** A hidden achievement keeps its description secret until it is unlocked. */
-  hidden: boolean;
-  achieved: boolean;
-  unlockedAt: number;
-  /** Global unlock percentage, 0 when Steam does not know it. */
-  percent: number;
-  tier: TrophyTier;
-  progress?: { current: number; max: number };
-}
-
-export interface TrophySet {
-  appid: number;
-  /** How many of the game's own achievements are unlocked (the synthetic platinum is not counted). */
-  done: number;
-  total: number;
-  platinum: boolean;
-  tiers: Record<TrophyTier, { total: number; earned: number }>;
-  /** Platinum first, then gold, silver, bronze; earned before locked within a tier. */
-  items: Trophy[];
 }
 
 /** Loading, a result, or nothing to show (not found, turned off, or no achievements). */
@@ -98,74 +74,7 @@ function limitedTrophyLoad<T>(run: () => Promise<T>): Promise<T> {
   });
 }
 
-/** Steam has no trophy tiers; close to the console's feel: gold for the rarest, then silver, bronze. */
-function tierFor(percent: number): TrophyTier {
-  if (percent > 0 && percent <= 10) return "gold";
-  if (percent > 0 && percent <= 25) return "silver";
-  return "bronze";
-}
-
-const TIER_ORDER: Record<TrophyTier, number> = { platinum: 0, gold: 1, silver: 2, bronze: 3 };
-
-function parseTrophies(appid: number, response: any): TrophySet | null {
-  const data = typeof response === "string" ? JSON.parse(response) : response;
-  const list: any[] = data?.data?.rgAchievements ?? [];
-  if (list.length === 0) return null;
-  const base: Trophy[] = list.map((a) => {
-    const percent = Number(a.flAchieved) || 0;
-    return {
-      id: String(a.strID ?? a.strName ?? ""),
-      name: a.strName ?? "",
-      description: a.strDescription ?? "",
-      image: a.strImage ?? "",
-      hidden: !!a.bHidden,
-      achieved: !!a.bAchieved,
-      unlockedAt: Number(a.rtUnlocked) || 0,
-      percent,
-      tier: tierFor(percent),
-      progress:
-        Number(a.flMaxProgress) > 0
-          ? { current: Number(a.flCurrentProgress) || 0, max: Number(a.flMaxProgress) }
-          : undefined,
-    };
-  });
-  base.sort(
-    (a, b) =>
-      TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
-      Number(b.achieved) - Number(a.achieved) ||
-      a.name.localeCompare(b.name, locale),
-  );
-  const done = base.filter((a) => a.achieved).length;
-  const total = base.length;
-  const platinum = done === total;
-  const tiers: TrophySet["tiers"] = {
-    platinum: { total: 1, earned: platinum ? 1 : 0 },
-    gold: { total: 0, earned: 0 },
-    silver: { total: 0, earned: 0 },
-    bronze: { total: 0, earned: 0 },
-  };
-  for (const trophy of base) {
-    tiers[trophy.tier].total++;
-    if (trophy.achieved) tiers[trophy.tier].earned++;
-  }
-  const items: Trophy[] = [
-    {
-      id: "platinum",
-      name: t.trophyPlatinum,
-      description: t.trophyPlatinumDesc,
-      image: "",
-      hidden: false,
-      achieved: platinum,
-      unlockedAt: 0,
-      percent: 0,
-      tier: "platinum",
-    },
-    ...base,
-  ];
-  return { appid, done, total, platinum, tiers, items };
-}
-
-function trophiesFor(appid: number): Promise<TrophySet | null> {
+export function trophiesFor(appid: number): Promise<TrophySet | null> {
   const hit = trophyCache.get(appid);
   if (hit && Date.now() - hit.at < ACHIEVEMENTS_TTL_MS) return hit.p;
   const p = limitedTrophyLoad(() => SteamClient.Apps.GetMyAchievementsForApp(String(appid)))
@@ -300,6 +209,52 @@ export function useTrophyProgress(app: App | undefined): { done: number; total: 
   return quick;
 }
 
+/** One installed game with a real trophy set, for the profile-wide overview. */
+export interface ScannedTrophyGame {
+  app: App;
+  set: TrophySet;
+}
+
+export interface TrophyOverview {
+  loading: boolean;
+  scanned: number;
+  total: number;
+  games: ScannedTrophyGame[];
+}
+
+/**
+ * Scans installed Steam games' trophy sets for the profile overview. Requests go through the same
+ * 4-way queue as the tiles (and the 5-minute cache), so opening the page doesn't burst IPC calls;
+ * results stream in as each game finishes. Re-runs when the installed list changes.
+ */
+export function useTrophyOverview(): TrophyOverview {
+  const version = useDataVersion();
+  const [state, setState] = useState<TrophyOverview>({ loading: true, scanned: 0, total: 0, games: [] });
+  useEffect(() => {
+    let alive = true;
+    const list = gameApps().filter((a) => a.installed && a.app_type !== APP_TYPE_SHORTCUT);
+    let scanned = 0;
+    const games: ScannedTrophyGame[] = [];
+    setState({ loading: list.length > 0, scanned: 0, total: list.length, games: [] });
+    if (list.length === 0) return;
+    for (const app of list) {
+      trophiesFor(app.appid).then((set) => {
+        if (!alive) return;
+        scanned++;
+        if (set) games.push({ app, set });
+        // Batch the stream a little so a 200-game library doesn't re-render the page on every reply.
+        if (scanned === list.length || scanned % 4 === 0) {
+          setState({ loading: scanned < list.length, scanned, total: list.length, games: [...games] });
+        }
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [version]);
+  return state;
+}
+
 /** Seconds, from Steam's live playtime lookup. */
 export interface Playtime {
   total: number;
@@ -345,43 +300,4 @@ export function bestPlaytime(app: App | undefined, loaded: Loadable<Playtime>): 
   return app ? (app.minutes_playtime_forever ?? 0) * 60 : 0;
 }
 
-/** Cached per unit: formatDuration runs on every render of several cards. */
-const durationFormats = new Map<string, Intl.NumberFormat>();
 
-/** "45 min", "12 h", "12.5 h" in the Steam UI language's own number and unit style. */
-export function formatDuration(seconds: number): string {
-  const unit = seconds < 3600 ? "minute" : "hour";
-  const value = seconds < 3600 ? Math.max(1, Math.round(seconds / 60)) : Math.round((seconds / 3600) * 2) / 2;
-  let format = durationFormats.get(unit);
-  if (!format) {
-    try {
-      format = new Intl.NumberFormat(locale, {
-        style: "unit",
-        unit,
-        unitDisplay: "short",
-        maximumFractionDigits: 1,
-      });
-    } catch {
-      // Very old clients without unit formatting: keep the plain fallback.
-      return `${value} ${unit === "hour" ? "h" : "min"}`;
-    }
-    durationFormats.set(unit, format);
-  }
-  try {
-    return format.format(value);
-  } catch {
-    return `${value} ${unit === "hour" ? "h" : "min"}`;
-  }
-}
-
-/** "77,8 GB" in the user's (Steam's) number format. */
-export function formatBytes(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let n = bytes;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return `${n.toLocaleString(locale, { maximumFractionDigits: n < 10 ? 1 : 0 })} ${units[i]}`;
-}

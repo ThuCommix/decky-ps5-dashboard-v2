@@ -8,32 +8,25 @@ import { Focusable, GamepadButton, GamepadEvent, Navigation } from "@decky/ui";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IoLibrary } from "react-icons/io5";
 import {
-  MdApps,
-  MdChat,
   MdDownload,
   MdElectricBolt,
-  MdFavorite,
   MdGroup,
-  MdLocalOffer,
-  MdMail,
   MdNotifications,
   MdPerson,
-  MdPhotoLibrary,
-  MdVideoLibrary,
   MdPowerSettingsNew,
   MdSearch,
   MdSettings,
   MdSettingsEthernet,
-  MdShoppingBag,
   MdWifi,
   MdWifiOff,
 } from "react-icons/md";
 
-import { Card, FOCUSED_CLASS, IconButton, useFocusReveal } from "./components";
+import { FOCUSED_CLASS, IconButton, useFocusReveal } from "./components";
 import { LibraryTab } from "./Library";
 import { locale, t } from "./i18n";
+import { MediaTab } from "./Media";
 import { HomeTab } from "./Ps5Home";
-import { ROUTES, openCaptures, openFriends, openNetworkSettings, openStore, persona } from "./steam";
+import { ROUTES, openFriends, openNetworkSettings, openSearch, persona } from "./steam";
 import { PS5_CSS } from "./styles";
 import { useSettings } from "./hooks/useSettings";
 
@@ -45,40 +38,8 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "media", label: t.tabMedia },
 ];
 
-interface CardDef {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  go: () => void;
-}
-
 const steamWeb = (url: string) => () => Navigation.NavigateToSteamWeb(url);
 const PROFILE_URL = "https://steamcommunity.com/my/";
-
-function mediaCards(openApps: () => void): CardDef[] {
-  return [
-    { icon: <MdPhotoLibrary />, title: t.captures, description: t.capturesDesc, go: openCaptures },
-    { icon: <MdVideoLibrary />, title: t.media, description: t.mediaDesc, go: () => Navigation.Navigate(ROUTES.media) },
-    { icon: <MdApps />, title: t.viewApps, description: t.appsDesc, go: openApps },
-    { icon: <MdShoppingBag />, title: t.storeTitle, description: t.storeDesc, go: () => openStore() },
-    { icon: <MdLocalOffer />, title: t.specialsTitle, description: t.specialsDesc, go: () => openStore("specials") },
-    { icon: <MdFavorite />, title: t.wishlistTitle, description: t.wishlistDesc, go: () => openStore("wishlist") },
-    { icon: <MdChat />, title: t.gameBaseTitle, description: t.gameBaseDesc, go: () => Navigation.NavigateToChat() },
-    { icon: <MdMail />, title: t.invitesTitle, description: t.invitesDesc, go: () => Navigation.NavigateToInvites() },
-    { icon: <MdGroup />, title: t.communityTitle, description: t.communityDesc, go: steamWeb("https://steamcommunity.com/") },
-    { icon: <MdDownload />, title: t.downloads, description: t.downloadsDesc, go: () => Navigation.Navigate(ROUTES.downloads) },
-  ];
-}
-
-function CardsTab({ cards }: { cards: CardDef[] }) {
-  return (
-    <Focusable className="psd-page psd-cards" flow-children="grid">
-      {cards.map((c, i) => (
-        <Card key={c.title} icon={c.icon} title={c.title} description={c.description} accent={i === 0} preferredFocus={i === 0} onActivate={c.go} />
-      ))}
-    </Focusable>
-  );
-}
 
 /**
  * The hour cycle to display in: SteamOS' "24-hour clock" toggle wins over the locale default, so we
@@ -170,20 +131,21 @@ function FriendsIndicator() {
         </>
       }
       label={t.friendsOnline(online)}
-      onActivate={openFriends}
+      onActivate={() => openFriends()}
     />
   );
 }
 
-/** Unread notifications; opens Steam's notification tray. */
+/** Unread notifications; opens Steam's notification tray. Hidden while the tray is empty. */
 function NotificationsIndicator() {
   const count = useUnreadNotifications();
+  if (count <= 0) return null;
   return (
     <IconButton
       icon={
         <>
           <MdNotifications />
-          {count > 0 && <span className="psd-icon-badge">{count > 99 ? "99+" : count}</span>}
+          <span className="psd-icon-badge">{count > 99 ? "99+" : count}</span>
         </>
       }
       label={t.notifications}
@@ -212,7 +174,7 @@ function TopIcons() {
   const settings = useSettings();
   return (
     <Focusable className="psd-topicons" flow-children="row">
-      <IconButton icon={<MdSearch />} label={t.search} onActivate={() => Navigation.Navigate(ROUTES.search)} />
+      <IconButton icon={<MdSearch />} label={t.search} onActivate={openSearch} />
       <IconButton icon={<MdSettings />} label={t.settings} onActivate={() => Navigation.Navigate(ROUTES.settings)} />
       <IconButton icon={<MdPowerSettingsNew />} label={t.powerTitle} onActivate={() => Navigation.OpenPowerMenu()} />
       {settings.topDownloads && <DownloadIndicator />}
@@ -342,8 +304,6 @@ export function Ps5Shell({ initialTab = "games", page }: { initialTab?: TabId; p
     },
     [settings.openSteamLibrary],
   );
-  const cards = useMemo(() => mediaCards(() => goTab("library", "apps")), [goTab]);
-
   const step = (dir: 1 | -1) => {
     const i = Math.max(0, TABS.findIndex((x) => x.id === tab));
     setTab(TABS[(i + dir + TABS.length) % TABS.length].id);
@@ -389,7 +349,10 @@ export function Ps5Shell({ initialTab = "games", page }: { initialTab?: TabId; p
   }, []);
 
   return (
-    <div className={`psd-root psd-tab-${tab}${page ? " psd-route" : ""}`} ref={root}>
+    <div
+      className={`psd-root psd-tab-${tab}${page ? " psd-route" : ""}${settings.reduceMotion ? " psd-reduce-motion" : ""}`}
+      ref={root}
+    >
       <style>{PS5_CSS}</style>
       {!page && <TabBar tab={tab} />}
       <Focusable
@@ -414,7 +377,7 @@ export function Ps5Shell({ initialTab = "games", page }: { initialTab?: TabId; p
         {page ?? (
           <>
             {tab === "games" && <HomeTab goTab={goTab} />}
-            {tab === "media" && <CardsTab cards={cards} />}
+            {tab === "media" && <MediaTab openApps={() => goTab("library", "apps")} />}
             {tab === "library" && <LibraryTab initialView={libraryView} />}
           </>
         )}

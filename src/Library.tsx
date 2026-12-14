@@ -1,8 +1,8 @@
 import { Focusable, TextField } from "@decky/ui";
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { MdApps, MdComputer, MdFolder, MdGridView, MdPlayCircle, MdSort, MdStar } from "react-icons/md";
+import { MdApps, MdComputer, MdExpandMore, MdFolder, MdGridView, MdPlayCircle, MdSort, MdStar, MdVerified } from "react-icons/md";
 
-import { FOCUSED_CLASS, GameTile } from "./components";
+import { ActionTile, FOCUSED_CLASS, GameTile } from "./components";
 import { useDataVersion } from "./hooks/useLiveData";
 import { locale, t } from "./i18n";
 import {
@@ -32,6 +32,8 @@ const SORTS: Sort[] = ["recent", "name", "playtime", "size"];
 /** The view and order are remembered, like the PS5 keeps the library where you left it. */
 const VIEW_KEY = "psd.library.view";
 const SORT_KEY = "psd.library.sort";
+/** Large libraries render in pages: a few hundred focus nodes at once stall Steam's focus system. */
+const PAGE_SIZE = 120;
 
 function readPref(key: string): string | null {
   try {
@@ -97,6 +99,12 @@ export function LibraryTab({ initialView }: { initialView?: string }) {
       { id: "collection", label: t.viewCollection, icon: <MdGridView />, apps: gameApps },
       { id: "apps", label: t.viewApps, icon: <MdApps />, apps: softwareApps },
       { id: "favorites", label: t.viewFavorites, icon: <MdStar />, apps: favoriteApps },
+      {
+        id: "verified",
+        label: t.viewVerified,
+        icon: <MdVerified />,
+        apps: () => [...gameApps(), ...softwareApps()].filter((a) => a.deck_compatibility === 3),
+      },
       { id: "nonsteam", label: t.viewNonSteam, icon: <MdComputer />, apps: nonSteamApps },
       ...userCollections().map((c) => ({ id: `c:${c.id}`, label: c.name, icon: <MdFolder />, apps: c.apps })),
     ],
@@ -111,6 +119,7 @@ export function LibraryTab({ initialView }: { initialView?: string }) {
   });
   const [sort, setSort] = useState<Sort>(storedSort);
   const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const view = views.find((v) => v.id === viewId) ?? views[0];
 
   // Refresh when Steam's collections change (installs, favourites); the view/sort are local.
@@ -126,7 +135,11 @@ export function LibraryTab({ initialView }: { initialView?: string }) {
   useEffect(() => {
     writePref(SORT_KEY, sort);
   }, [sort]);
+  useEffect(() => {
+    setLimit(PAGE_SIZE);
+  }, [view.id, sort, query]);
 
+  const shown = list.slice(0, limit);
   const chooseView = (id: string) => setViewId(id);
   const cycleSort = () => setSort(SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length]);
 
@@ -155,9 +168,17 @@ export function LibraryTab({ initialView }: { initialView?: string }) {
         <div className="psd-lib-empty">{t.empty}</div>
       ) : (
         <Focusable className="psd-grid" flow-children="grid" key={`${view.id}-${sort}`}>
-          {list.map((app, i) => (
+          {shown.map((app, i) => (
             <GameTile key={app.appid} app={app} size="small" preferredFocus={i === 0} />
           ))}
+          {list.length > limit && (
+            <ActionTile
+              icon={<MdExpandMore />}
+              label={t.showMore(list.length - limit)}
+              size="small"
+              onActivate={() => setLimit((n) => n + PAGE_SIZE)}
+            />
+          )}
         </Focusable>
       )}
     </Focusable>

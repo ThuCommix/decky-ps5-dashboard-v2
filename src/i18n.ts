@@ -59,6 +59,8 @@ function toLocale(value: string | null | undefined): string | undefined {
  * language we don't translate gets English, never the operating system's language.
  */
 function detectLocale(): string {
+  // Node (the unit tests) has no window: fall back to English instead of throwing at import time.
+  if (typeof window === "undefined") return "en";
   const sources: (() => string | null | undefined)[] = [
     // Steam passes its language name ("brazilian", "schinese"...) to its UI page.
     () => new URLSearchParams(window.location.search).get("LANGUAGE"),

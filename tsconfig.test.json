@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "outDir": ".test-dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmitOnError": true,
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": [
+    "src/i18n.ts",
+    "src/locales/*.ts",
+    "src/settings.ts",
+    "src/trophyParse.ts",
+    "src/trophyStats.ts",
+    "src/format.ts",
+    "src/homeGeometry.ts"
+  ]
+}

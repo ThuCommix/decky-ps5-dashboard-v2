@@ -1,15 +1,48 @@
 import { Focusable } from "@decky/ui";
 import { useMemo } from "react";
-import { MdChevronRight, MdEmojiEvents, MdMoreHoriz, MdPlayArrow, MdShoppingBag } from "react-icons/md";
+import {
+  MdChevronRight,
+  MdEmojiEvents,
+  MdPublic,
+  MdMoreHoriz,
+  MdPhotoLibrary,
+  MdPlayArrow,
+  MdPushPin,
+  MdSettings,
+  MdShoppingBag,
+} from "react-icons/md";
 
 import { Art, Button, FOCUSED_CLASS } from "./components";
 import { bestPlaytime, formatDuration, usePlaytime, useTrophies } from "./gameinfo";
+import { useCaptures } from "./hooks/useCaptures";
+import { useFriendList } from "./hooks/useFriendList";
 import { useDataVersion } from "./hooks/useLiveData";
 import { useFriendsPlaying } from "./hooks/useFriends";
+import { useSettings } from "./hooks/useSettings";
 import { t } from "./i18n";
 import { GameCards } from "./InfoCards";
+import { FriendRow } from "./Friends";
 import { PageHeader, RoutePage } from "./RoutePage";
-import { APP_TYPE_SHORTCUT, appByAppId, heroUrls, lastPlayedText, launch, logoUrls, openDetails, openGameMenu, openStore, openTrophies, playtimeText, runningAppId } from "./steam";
+import { currentSettings, togglePinnedApp, updateSettings } from "./settings";
+import {
+  APP_TYPE_SHORTCUT,
+  appByAppId,
+  heroUrls,
+  lastPlayedText,
+  launch,
+  logoUrls,
+  openAchievements,
+  openCaptures,
+  openCommunityHub,
+  openDetails,
+  openGameMenu,
+  openFriends,
+  openProperties,
+  openStore,
+  openTrophies,
+  playtimeText,
+  runningAppId,
+} from "./steam";
 import { tierName, trophyLabel } from "./trophiesText";
 import { TrophyRow } from "./Trophies";
 
@@ -25,9 +58,20 @@ function StatPill({ value, label, accent }: { value: string; label: string; acce
 
 export function GameHubPage({ appid }: { appid: number }) {
   const version = useDataVersion();
+  const settings = useSettings();
   const app = useMemo(() => appByAppId(appid), [appid, version]);
   const played = bestPlaytime(app, usePlaytime(app));
   const friends = useFriendsPlaying(app?.appid);
+  const allFriends = useFriendList();
+  const friendsHere = useMemo(
+    () => allFriends.filter((f) => f.online === "in-game" && friends.includes(f.name)),
+    [allFriends, friends],
+  );
+  const { captures } = useCaptures();
+  const gameCaptures = useMemo(
+    () => captures.filter((c) => c.appid === appid).slice(0, 8),
+    [captures, appid],
+  );
   const loadedTrophies = useTrophies(app);
   const trophySet = loadedTrophies.state === "done" ? loadedTrophies.value : null;
 
@@ -101,6 +145,14 @@ export function GameHubPage({ appid }: { appid: number }) {
             <Button round label={t.trophies} onActivate={() => openTrophies(app)}>
               <MdEmojiEvents />
             </Button>
+            <Button
+              round
+              label={settings.pinnedApps.includes(app.appid) ? t.unpinFromHome : t.pinToHome}
+              active={settings.pinnedApps.includes(app.appid)}
+              onActivate={() => updateSettings({ pinnedApps: togglePinnedApp(currentSettings().pinnedApps, app.appid) })}
+            >
+              <MdPushPin />
+            </Button>
           </Focusable>
         </div>
       </div>
@@ -142,6 +194,69 @@ export function GameHubPage({ appid }: { appid: number }) {
 
       {app.app_type !== APP_TYPE_SHORTCUT && <GameCards app={app} onFocus={() => undefined} />}
 
+      {friendsHere.length > 0 && (
+        <section className="psd-hub-section">
+          <div className="psd-hub-section-head">
+            <h2 className="psd-section-title">{t.friendsWhoPlay}</h2>
+            <Focusable
+              className="psd-chip"
+              focusClassName={FOCUSED_CLASS}
+              noFocusRing
+              onActivate={() => openFriends(app.display_name)}
+              onOKActionDescription={t.seeAll}
+            >
+              {t.seeAll}
+              <MdChevronRight />
+            </Focusable>
+          </div>
+          <Focusable className="psd-vlist psd-hub-friends" flow-children="column">
+            {friendsHere.map((friend) => (
+              <FriendRow key={friend.steamid64} friend={friend} />
+            ))}
+          </Focusable>
+        </section>
+      )}
+
+      {gameCaptures.length > 0 && (
+        <section className="psd-hub-section">
+          <div className="psd-hub-section-head">
+            <h2 className="psd-section-title">
+              {t.captures} <span className="psd-lib-count">{gameCaptures.length}</span>
+            </h2>
+            <Focusable
+              className="psd-chip"
+              focusClassName={FOCUSED_CLASS}
+              noFocusRing
+              onActivate={openCaptures}
+              onOKActionDescription={t.seeAll}
+            >
+              {t.seeAll}
+              <MdChevronRight />
+            </Focusable>
+          </div>
+          <Focusable className="psd-row psd-hub-captures" flow-children="row">
+            {gameCaptures.map((capture) => (
+              <Focusable
+                key={capture.key}
+                className="psd-hub-capture"
+                focusClassName={FOCUSED_CLASS}
+                noFocusRing
+                onActivate={openCaptures}
+                onOKActionDescription={t.open}
+              >
+                {capture.url ? (
+                  <img src={capture.url} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <div className="psd-capture-empty">
+                    <MdPhotoLibrary />
+                  </div>
+                )}
+              </Focusable>
+            ))}
+          </Focusable>
+        </section>
+      )}
+
       <section className="psd-hub-section">
         <div className="psd-hub-section-head">
           <h2 className="psd-section-title">{t.recentTrophies}</h2>
@@ -176,6 +291,35 @@ export function GameHubPage({ appid }: { appid: number }) {
           onOKActionDescription={t.storeTitle}
         >
           <MdShoppingBag /> {t.storeTitle}
+        </Focusable>
+        <Focusable
+          className="psd-chip"
+          focusClassName={FOCUSED_CLASS}
+          noFocusRing
+          onActivate={() => openCommunityHub(app)}
+          onOKActionDescription={t.communityHub}
+        >
+          <MdPublic /> {t.communityHub}
+        </Focusable>
+        {app.app_type !== APP_TYPE_SHORTCUT && (
+          <Focusable
+            className="psd-chip"
+            focusClassName={FOCUSED_CLASS}
+            noFocusRing
+            onActivate={() => openAchievements(app)}
+            onOKActionDescription={t.trophySteamPage}
+          >
+            <MdEmojiEvents /> {t.trophySteamPage}
+          </Focusable>
+        )}
+        <Focusable
+          className="psd-chip"
+          focusClassName={FOCUSED_CLASS}
+          noFocusRing
+          onActivate={() => openProperties(app)}
+          onOKActionDescription={t.manageGame}
+        >
+          <MdSettings /> {t.manageGame}
         </Focusable>
         {recent[0] && (
           <span className="psd-hub-updated">{t.trophyLastUnlock(trophyLabel(recent[0].unlockedAt))}</span>

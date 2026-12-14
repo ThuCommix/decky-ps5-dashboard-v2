@@ -73,7 +73,7 @@ export const PS5_CSS = `
   box-shadow: 0 0 0 0.28vh #fff, 0 0 1.2vh rgba(255,255,255,0.45);
 }
 .psd-icon-label {
-  position: absolute; top: calc(100% + 0.6vh); right: 0; white-space: nowrap;
+  position: absolute; top: calc(100% + 0.6vh); left: 50%; transform: translateX(-50%); white-space: nowrap;
   font-size: 1.5vh; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.8);
   opacity: 0; transition: opacity 150ms ease; pointer-events: none;
   background: rgba(0,0,0,0.6); padding: 0.2vh 0.8vh; border-radius: 0.4vh;
@@ -483,7 +483,10 @@ export const PS5_CSS = `
 /* ---------- plugin route pages: game hub, trophies, friends, captures ---------- */
 .psd-route-page {
   position: absolute; top: calc(var(--psd-topbar, 46px) + 5vh); left: 4vw; right: 4vw; bottom: 1.5vh;
-  overflow-y: auto; overflow-x: hidden; overflow-x: clip; scrollbar-width: none; padding: 1.2vh 0.8vh 4vh;
+  overflow-y: auto; overflow-x: hidden; overflow-x: clip; scrollbar-width: none;
+  /* The bottom slack lets the last row (e.g. the game hub's action pills) scroll above Steam's
+     button-hint footer instead of stopping underneath it. */
+  padding: 1.2vh 0.8vh 14vh;
 }
 .psd-route-page::-webkit-scrollbar { display: none; }
 .psd-route-head { display: flex; align-items: center; gap: 1.6vh; margin-bottom: 2.4vh; min-height: 5vh; }
@@ -662,4 +665,100 @@ export const PS5_CSS = `
   position: absolute; left: 3vh; bottom: 2vh; display: flex; gap: 2vh; z-index: 31;
   font-size: 1.5vh; color: rgba(255,255,255,0.7); pointer-events: none;
 }
+/*
+ * Chip rows inside route pages (trophy filters, capture game filters): let the focus glow breathe
+ * instead of being clipped to a hard rectangle by the row's overflow, and wrap the pills so nothing
+ * at either end gets cut off. The glow is a touch tighter so it stays inside the page's clip.
+ */
+.psd-route-page .psd-chips {
+  flex-wrap: wrap; overflow: visible; row-gap: 1.2vh; padding: 1.6vh 1.8vh;
+}
+.psd-route-page .psd-chips .psd-chip.psd-focused {
+  box-shadow: 0 0 0 0.35vh var(--psd-focus), 0 0 1.4vh color-mix(in srgb, var(--psd-focus) 45%, transparent);
+}
+.psd-capture-filters { margin: 0 0 0.6vh; }
+.psd-capture-bg-tag { display: inline-flex; align-items: center; gap: 0.6vh; font-size: 1.4vh; color: rgba(255,255,255,0.75); }
+.psd-viewer-confirm {
+  position: absolute; z-index: 32; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 2.4vh 3.2vh; border-radius: var(--psd-cr); background: rgba(8,12,22,0.94);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.15), 0 2vh 5vh rgba(0,0,0,0.6);
+  display: flex; align-items: center; gap: 1.4vh; font-size: 2vh;
+}
+.psd-viewer-confirm svg { font-size: 3vh; color: #ff6b60; flex: 0 0 auto; }
+
+/* ---------- reduced motion: the setting turns off every plugin animation and transition ---------- */
+.psd-root.psd-reduce-motion *,
+.psd-root.psd-reduce-motion *::before,
+.psd-root.psd-reduce-motion *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+
+/* Active toggle buttons (the pinned game button on the hub). */
+.psd-button-active:not(.psd-focused) { background: color-mix(in srgb, var(--psd-ca) 72%, #0c1424); }
+.psd-badge-deck {
+  left: auto; right: 0.8vh; padding: 0.25vh; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.6); color: #7be3b0; font-size: 1.8vh; line-height: 1;
+}
+.psd-badge-deck svg { display: block; }
+
+/* ---------- Media tab: apps row, capture strip and shortcuts ---------- */
+.psd-media { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding-bottom: 0; }
+.psd-media::-webkit-scrollbar { display: none; }
+.psd-media-cards { padding: 1.4vh 4vw 4vh; overflow: visible; }
+/* Real content spacer (not just scroll-container padding) so the last row clears Steam's bottom bar. */
+.psd-media-bottom-space { flex: 0 0 auto; height: 18vh; }
+.psd-media-capture {
+  width: 24vh; height: 13.5vh; flex: 0 0 auto; border-radius: var(--psd-cr); overflow: hidden;
+  background: #111725; transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.psd-media-capture img { width: 100%; height: 100%; object-fit: cover; }
+.psd-media-capture.psd-focused { transform: scale(1.04); box-shadow: var(--psd-cglow); }
+
+/* ---------- Search page ---------- */
+.psd-search-field { padding: 0 0 1.4vh; max-width: 72vh; }
+.psd-search-field input { color: #fff; background: rgba(255,255,255,0.08); border-radius: var(--psd-cr); }
+.psd-search-hint { padding: 1vh 0; font-size: 1.8vh; color: rgba(255,255,255,0.6); }
+.psd-search-section { margin-top: 2vh; }
+.psd-search-title { margin-left: 0; margin-bottom: 1.2vh; }
+.psd-search-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(30vh, 1fr)); gap: 1.4vh; }
+.psd-search-cards .psd-card { height: auto; min-height: 14vh; }
+.psd-search-results { display: grid; grid-template-columns: repeat(auto-fill, 17vh); gap: 2vh; padding: 0 0 4vh; }
+.psd-search-friends { margin-bottom: 2vh; }
+
+/* ---------- Trophy overview ---------- */
+.psd-trophy-level-label {
+  font-size: 1.4vh; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255,255,255,0.6);
+}
+.psd-trophy-overview-total {
+  display: flex; align-items: center; gap: 2vh; padding: 1.4vh 2vh; margin-bottom: 2vh;
+  border-radius: var(--psd-cr); background: rgba(255,255,255,0.05);
+}
+.psd-trophy-overview-pct { font-size: 3.4vh; font-weight: 700; }
+.psd-trophy-games-title { margin: 0 0 1vh; }
+.psd-trophy-games { margin-bottom: 2vh; }
+.psd-trophy-game {
+  display: flex; align-items: center; gap: 1.6vh; padding: 1.1vh 1.6vh; border-radius: var(--psd-cr);
+  background: rgba(255,255,255,0.05);
+}
+.psd-trophy-game.psd-focused {
+  background: rgba(255,255,255,0.1); box-shadow: inset 0 0 0 3px var(--psd-focus);
+}
+.psd-trophy-game-art {
+  width: 12vh; height: 5.6vh; object-fit: cover; border-radius: 0.8vh; flex: 0 0 auto; background: #141a28;
+}
+.psd-trophy-game-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.7vh; }
+.psd-trophy-game-name { font-size: 1.8vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psd-trophy-game-meta { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4vh; }
+.psd-trophy-game-pct { font-size: 2vh; font-weight: 700; }
+.psd-trophy-game-tiers { display: flex; gap: 0.8vh; }
+
+/* ---------- Game hub additions: friends playing and captures ---------- */
+.psd-hub-friends { margin-bottom: 1vh; }
+.psd-hub-captures { padding: 0 0 1vh; }
+.psd-hub-capture {
+  width: 22vh; height: 12.4vh; flex: 0 0 auto; border-radius: var(--psd-cr); overflow: hidden;
+  background: #111725; transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.psd-hub-capture img { width: 100%; height: 100%; object-fit: cover; }
+.psd-hub-capture.psd-focused { transform: scale(1.04); box-shadow: var(--psd-cglow); }
 `;

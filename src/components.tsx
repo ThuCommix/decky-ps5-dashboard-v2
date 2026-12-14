@@ -1,5 +1,6 @@
 import { Focusable, GamepadButton, GamepadEvent, NavEntryPositionPreferences } from "@decky/ui";
 import { Component, ReactNode, RefObject, useEffect, useRef, useState } from "react";
+import { MdVerified } from "react-icons/md";
 
 import { t } from "./i18n";
 import { useTrophyProgress } from "./gameinfo";
@@ -32,9 +33,14 @@ function keepInView(container: HTMLElement, el: HTMLElement, axis: "x" | "y") {
   const c = container.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   const [start, end, cStart, cEnd] = axis === "x" ? [r.left, r.right, c.left, c.right] : [r.top, r.bottom, c.top, c.bottom];
+  // Vertically the bottom edge is covered by Steam's button-hint footer (~8–9% of the screen), which the
+  // containers reach because they fill the screen. Reserve that strip too, or the last row of a grid
+  // gets "revealed" underneath the footer and looks cut off.
+  const topPad = EDGE_PAD;
+  const bottomPad = axis === "x" ? EDGE_PAD : Math.max(EDGE_PAD, container.clientHeight * 0.1 + 8);
   let delta = 0;
-  if (start < cStart + EDGE_PAD) delta = start - cStart - EDGE_PAD;
-  else if (end > cEnd - EDGE_PAD) delta = end - cEnd + EDGE_PAD;
+  if (start < cStart + topPad) delta = start - cStart - topPad;
+  else if (end > cEnd - bottomPad) delta = end - cEnd + bottomPad;
   if (delta) container.scrollBy({ [axis === "x" ? "left" : "top"]: delta, behavior: "smooth" });
 }
 
@@ -57,8 +63,9 @@ export function useFocusReveal(root: RefObject<HTMLElement | null>) {
         // The home row moves itself (see Ps5Home's slideTo), so it's left alone here.
         const row = target.closest<HTMLElement>(".psd-row, .psd-chips");
         if (row && !row.classList.contains("psd-row-anchor")) keepInView(row, target, "x");
-        const column = target.closest<HTMLElement>(".psd-grid, .psd-cards, .psd-vlist");
-        if (column) keepInView(column, target, "y");
+        const column = target.closest<HTMLElement>(".psd-grid, .psd-cards, .psd-vlist, .psd-media");
+        // Media's inner cards grid isn't scrollable itself; the scrolling box is the enclosing .psd-media.
+        if (column) keepInView(column.closest<HTMLElement>(".psd-media") ?? column, target, "y");
         // Route pages (trophies, friends, captures) scroll as one vertical page.
         const page = target.closest<HTMLElement>(".psd-route-page");
         if (page) keepInView(page, target, "y");
@@ -173,7 +180,15 @@ export function GameTile({
       onMenu={(anchor) => openGameMenu(app, anchor)}
       okLabel={running ? t.resume : playable ? t.play : t.viewGame}
       className={playable ? "" : "psd-not-installed"}
-      badge={running ? <div className="psd-badge">{t.running}</div> : undefined}
+      badge={
+        running ? (
+          <div className="psd-badge">{t.running}</div>
+        ) : app.deck_compatibility === 3 ? (
+          <div className="psd-badge psd-badge-deck" title={t.deckVerified}>
+            <MdVerified />
+          </div>
+        ) : undefined
+      }
       progress={progress ? progress.done / progress.total : undefined}
     >
       <Art
@@ -225,6 +240,7 @@ export function Button({
   round,
   label,
   preferredFocus,
+  active,
   onActivate,
   onFocus,
 }: {
@@ -232,6 +248,8 @@ export function Button({
   round?: boolean;
   label: string;
   preferredFocus?: boolean;
+  /** A toggle-style button (pin, for example): tinted with the accent while on. */
+  active?: boolean;
   /** Gets the button's element, so a menu it opens can be placed next to it. */
   onActivate: (anchor: HTMLElement | null) => void;
   onFocus?: (el: HTMLElement) => void;
@@ -240,7 +258,7 @@ export function Button({
   return (
     <Focusable
       ref={ref}
-      className={`psd-button ${round ? "psd-button-round" : "psd-button-main"}`}
+      className={`psd-button ${round ? "psd-button-round" : "psd-button-main"}${active ? " psd-button-active" : ""}`}
       focusClassName={FOCUSED_CLASS}
       noFocusRing
       preferredFocus={preferredFocus}

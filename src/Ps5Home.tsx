@@ -7,6 +7,7 @@ import {
   MdCheckCircle,
   MdChevronRight,
   MdDownload,
+  MdEmojiEvents,
   MdFavorite,
   MdGridView,
   MdLocalOffer,
@@ -24,11 +25,13 @@ import { bestPlaytime, usePlaytime } from "./gameinfo";
 import { useDataVersion } from "./hooks/useLiveData";
 import { useFriendsPlaying } from "./hooks/useFriends";
 import { useSettings } from "./hooks/useSettings";
+import { cardScrollTop } from "./homeGeometry";
 import { t } from "./i18n";
-import { HomeRowId } from "./settings";
+import { HomeRowId, currentSettings } from "./settings";
 import {
   APP_TYPE_SHORTCUT,
   App,
+  appByAppId,
   byRecent,
   favoriteApps,
   gameApps,
@@ -41,16 +44,18 @@ import {
   openCaptures,
   openGameHub,
   openGameMenu,
+  openSearch,
   openStore,
+  openTrophyOverview,
   playtimeText,
   recentApps,
   runningAppId,
   ROUTES,
   softwareApps,
+  userCollections,
 } from "./steam";
 import type { TabId } from "./Shell";
 
-const RECENT_COUNT = 10;
 const ROW_COUNT = 14;
 /** Wait a moment before swapping the big background, so flicking through tiles doesn't strobe. */
 const BACKDROP_DELAY_MS = 140;
@@ -83,7 +88,7 @@ function storePick(): ActionPick {
     cards: [
       { icon: <MdLocalOffer />, title: t.specialsTitle, caption: t.specialsDesc, go: () => openStore("specials") },
       { icon: <MdFavorite />, title: t.wishlistTitle, caption: t.wishlistDesc, go: () => openStore("wishlist") },
-      { icon: <MdSearch />, title: t.search, caption: t.searchDesc, go: () => Navigation.Navigate(ROUTES.search) },
+      { icon: <MdSearch />, title: t.search, caption: t.searchDesc, go: () => openSearch() },
     ],
   };
 }
@@ -137,12 +142,22 @@ function slideTo(el: HTMLElement) {
  * The full-screen game art. The new picture fades in over the old one (a PS5 crossfade) and the old
  * one is dropped once it's covered, so at most two images are ever on screen.
  */
-function Backdrop({ app, dim }: { app?: App; dim: boolean }) {
+function Backdrop({ app, dim, image }: { app?: App; dim: boolean; image?: string }) {
   const [layers, setLayers] = useState<App[]>(app ? [app] : []);
   useEffect(() => {
     if (app) setLayers((l) => (l[l.length - 1]?.appid === app.appid ? l : [...l.slice(-1), app]));
   }, [app]);
   const drop = () => setLayers((l) => (l.length > 1 ? l.slice(-1) : l));
+  if (image) {
+    return (
+      <div className={`psd-backdrop ${dim ? "psd-dim" : ""}`}>
+        <div className="psd-backdrop-art">
+          <img className="psd-backdrop-img" src={image} alt="" draggable={false} />
+        </div>
+        <div className="psd-backdrop-shade" />
+      </div>
+    );
+  }
   return (
     <div className={`psd-backdrop ${dim ? "psd-dim" : ""} ${app ? "" : "psd-backdrop-empty"}`}>
       <div className="psd-backdrop-art">
@@ -239,11 +254,19 @@ interface TopRowProps {
   onTopRow: (pick: Pick, el: HTMLElement) => void;
 }
 
+interface CollectionRow {
+  id: string;
+  name: string;
+  apps: App[];
+}
+
 interface LowerRowsProps {
   favorites: App[];
   installed: App[];
   /** Home-row order from settings; a row that is not listed is hidden. */
   rows: HomeRowId[];
+  /** User collections chosen as extra lower rows in the panel. */
+  collectionRows: CollectionRow[];
   goTab: GoTab;
   onLowerRow: (el: HTMLElement) => void;
 }
@@ -293,15 +316,16 @@ function SeeAll({ onFocus, onActivate }: { onFocus: (el: HTMLElement) => void; o
 }
 
 /** The rows further down, under the game info. Same memo trick as TopRow. */
-const LowerRows = memo(function LowerRows({ favorites, installed, rows, goTab, onLowerRow }: LowerRowsProps) {
+const LowerRows = memo(function LowerRows({ favorites, installed, rows, collectionRows, goTab, onLowerRow }: LowerRowsProps) {
   const shortcuts = [
     { icon: <IoLibrary />, label: t.library, go: () => goTab("library") },
     { icon: <FaSteam />, label: t.steamLibrary, go: () => Navigation.Navigate(ROUTES.library) },
     { icon: <MdShoppingBag />, label: t.storeTitle, go: () => openStore() },
     { icon: <MdDownload />, label: t.downloads, go: () => Navigation.Navigate(ROUTES.downloads) },
     { icon: <MdPhotoLibrary />, label: t.media, go: () => openCaptures() },
-    { icon: <MdSearch />, label: t.search, go: () => Navigation.Navigate(ROUTES.search) },
+    { icon: <MdSearch />, label: t.search, go: () => openSearch() },
     { icon: <MdSettings />, label: t.settings, go: () => Navigation.Navigate(ROUTES.settings) },
+    { icon: <MdEmojiEvents />, label: t.trophies, go: () => openTrophyOverview() },
   ];
   return (
     <>
@@ -337,6 +361,14 @@ const LowerRows = memo(function LowerRows({ favorites, installed, rows, goTab, o
         }
         return null;
       })}
+      {collectionRows.map((c) => (
+        <Row key={`c:${c.id}`} title={c.name}>
+          {c.apps.map((app) => (
+            <GameTile key={app.appid} app={app} size="small" onFocus={(_a, el) => onLowerRow(el)} />
+          ))}
+          <SeeAll onFocus={onLowerRow} onActivate={() => goTab("library", `c:${c.id}`)} />
+        </Row>
+      ))}
     </>
   );
 });
@@ -345,19 +377,37 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
   const settings = useSettings();
   const version = useDataVersion();
 
-  // Running game first, like the PS5: recentApps is sorted by last played, which is usually it too,
-  // but not while a session is fresh (Steam writes the timestamp when it ends).
+  // Pinned games first, then recent ones; a running game moves to the front like the PS5 (Steam only
+  // writes the last-played timestamp when a session ends, so it may not be in the recent list yet).
   const recents = useMemo(() => {
-    const list = recentApps(RECENT_COUNT);
+    const limit = settings.recentCount;
+    const out: App[] = [];
+    const add = (app: App | undefined) => {
+      if (app && out.length < limit && !out.some((a) => a.appid === app.appid)) out.push(app);
+    };
+    for (const id of settings.pinnedApps) add(appByAppId(id));
     const running = runningAppId();
+    if (running !== undefined) add(appByAppId(running));
+    for (const app of recentApps(limit * 2 + 10)) add(app);
     if (running !== undefined) {
-      const i = list.findIndex((a) => a.appid === running);
-      if (i > 0) list.unshift(list.splice(i, 1)[0]);
+      const i = out.findIndex((a) => a.appid === running);
+      if (i > 0) out.unshift(out.splice(i, 1)[0]);
     }
-    return list;
-  }, [version]);
+    return out;
+  }, [version, settings.recentCount, settings.pinnedApps]);
   const favorites = useMemo(() => favoriteApps().sort(byRecent).slice(0, ROW_COUNT), [version]);
   const installed = useMemo(() => installedApps().sort(byRecent).slice(0, ROW_COUNT), [version]);
+  const collectionRows = useMemo<CollectionRow[]>(() => {
+    const byId = new Map(userCollections().map((c) => [c.id, c]));
+    const out: CollectionRow[] = [];
+    for (const id of settings.homeCollectionRows) {
+      const c = byId.get(id);
+      if (c) out.push({ id: c.id, name: c.name, apps: c.apps().slice(0, ROW_COUNT) });
+    }
+    return out;
+  }, [version, settings.homeCollectionRows]);
+  const backgroundImage =
+    settings.background === "image" && settings.backgroundImage ? settings.backgroundImage : undefined;
 
   const store = useMemo(storePick, []);
   // The shortcut counts come from the collection store, so they refresh with `version` too.
@@ -401,9 +451,10 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
     return () => root.removeEventListener("scroll", onScroll, true);
   }, []);
 
+  const scrollBehavior = (): ScrollBehavior => (currentSettings().reduceMotion ? "auto" : "smooth");
   const toTop = useCallback(() => {
     setLowered(false);
-    scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+    scroller.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
   }, []);
   const onTopRow = useCallback(
     (next: Pick, el: HTMLElement) => {
@@ -423,7 +474,7 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
     setLowered(true);
     const section = el.closest<HTMLElement>(".psd-section");
     const s = scroller.current;
-    if (section && s) s.scrollTo({ top: section.offsetTop, behavior: "smooth" });
+    if (section && s) s.scrollTo({ top: section.offsetTop, behavior: scrollBehavior() });
   }, []);
   // Focusing the cards keeps the game info visible (no "lowered" fade) and scrolls just far enough to
   // bring the whole row above Steam's button-hint footer, with a little breathing room below it. At
@@ -437,14 +488,13 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
     const s = scroller.current;
     if (!section || !s) return;
     const screen = s.closest<HTMLElement>(".psd-root")?.clientHeight ?? s.clientHeight;
-    const footer = screen * 0.08 + 8; // +8 local px ≈ 10px on screen at 125%
-    const top = Math.max(0, section.offsetTop + section.offsetHeight - s.clientHeight + footer);
-    s.scrollTo({ top, behavior: "smooth" });
+    const top = cardScrollTop(section.offsetTop, section.offsetHeight, s.clientHeight, screen);
+    s.scrollTo({ top, behavior: scrollBehavior() });
   }, []);
 
   return (
     <>
-      <Backdrop app={backdrop} dim={lowered} />
+      <Backdrop app={backdrop} dim={lowered} image={backgroundImage} />
       <Focusable className={`psd-scroller ${lowered ? "psd-lowered" : ""}`} ref={scroller} flow-children="column">
         <TopRow
           recents={recents}
@@ -463,6 +513,7 @@ export function HomeTab({ goTab }: { goTab: GoTab }) {
           favorites={favorites}
           installed={installed}
           rows={settings.homeRows}
+          collectionRows={collectionRows}
           goTab={goTab}
           onLowerRow={onLowerRow}
         />

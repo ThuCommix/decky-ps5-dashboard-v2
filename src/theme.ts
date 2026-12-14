@@ -79,6 +79,23 @@ ${recent.RecentGamesBackgroundContainer}::after {
     linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0.2) 55%, rgba(4,6,12,0.92) 85%, #04060c 100%),
     linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 50%);
 }`);
+  } else if (st.background === "image" && st.backgroundImage) {
+    const url = st.backgroundImage.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, "");
+    parts.push(`
+${recent.RecentGamesBackgroundImages}, ${recent.RecentGamesBackgroundImage} { display: none !important; }
+${recent.RecentGamesBackground} {
+  background: url("${url}") center top / cover no-repeat !important;
+}
+${ui.BasicHome} { background: #05070d !important; }
+${recent.RecentGamesBackgroundContainer}::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0.2) 55%, rgba(4,6,12,0.92) 85%, #04060c 100%),
+    linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 50%);
+}`);
   } else {
     const bg =
       st.background === "gradient"
@@ -88,6 +105,19 @@ ${recent.RecentGamesBackgroundContainer}::after {
 ${recent.RecentGamesBackgroundImages}, ${recent.RecentGamesBackgroundImage} { display: none !important; }
 ${recent.RecentGamesBackground} { background: ${bg} !important; }
 ${ui.BasicHome} { background: ${bg} !important; }`);
+  }
+
+  if (st.reduceMotion) {
+    parts.push(`
+html:has(.psd-root) *, html:has(.psd-root) *::before, html:has(.psd-root) *::after,
+html[data-psd-popup] *, html[data-psd-popup] *::before, html[data-psd-popup] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}`);
   }
 
   // ---------- Layout: push the Recent row down so the art has room ----------

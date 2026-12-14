@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import { MdChevronRight, MdEmojiEvents } from "react-icons/md";
 
 import { FOCUSED_CLASS, useFocusHook } from "./components";
-import { useTrophies } from "./gameinfo";
+import { useTrophies, useTrophyOverview } from "./gameinfo";
 import { useDataVersion } from "./hooks/useLiveData";
 import { t } from "./i18n";
 import { PageHeader, RoutePage } from "./RoutePage";
-import { appByAppId, APP_TYPE_SHORTCUT, openAchievements } from "./steam";
+import { appByAppId, APP_TYPE_SHORTCUT, openAchievements, openTrophies } from "./steam";
+import { summarizeTrophies } from "./trophyStats";
 import { trophyLabel, tierName } from "./trophiesText";
 
 type Filter = "all" | "earned" | "locked";
@@ -195,6 +196,123 @@ export function TrophiesPage({ appid }: { appid: number }) {
             </Focusable>
           )}
         </>
+      )}
+    </RoutePage>
+  );
+}
+
+const GAME_TIER_ORDER = ["platinum", "gold", "silver", "bronze"] as const;
+
+/** A game with its trophy progress, for the profile-wide overview list. */
+function GameTrophyRow({ app, set, preferredFocus }: { app: import("./steam").App; set: import("./trophyParse").TrophySet; preferredFocus?: boolean }) {
+  const ref = useFocusHook();
+  const pct = set.total > 0 ? Math.round((set.done / set.total) * 100) : 0;
+  return (
+    <Focusable
+      ref={ref}
+      className="psd-trophy-game"
+      focusClassName={FOCUSED_CLASS}
+      noFocusRing
+      preferredFocus={preferredFocus}
+      onActivate={() => openTrophies(app)}
+      onOKActionDescription={t.viewTrophies}
+    >
+      <img
+        className="psd-trophy-game-art"
+        src={`https://shared.steamstatic.com/store_item_assets/steam/apps/${app.appid}/capsule_231x87.jpg`}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
+        }}
+      />
+      <div className="psd-trophy-game-body">
+        <div className="psd-trophy-game-name">{app.display_name}</div>
+        <div className="psd-bar">
+          <div className="psd-bar-fill" style={{ transform: `scaleX(${set.total ? set.done / set.total : 0})` }} />
+        </div>
+      </div>
+      <div className="psd-trophy-game-meta">
+        <div className="psd-trophy-game-pct">{pct}%</div>
+        <div className="psd-trophy-game-tiers">
+          {GAME_TIER_ORDER.map((tier) =>
+            set.tiers[tier].earned > 0 ? (
+              <span key={tier} className={`psd-tier-text psd-tier-${tier}`}>
+                {tierName(tier)} {set.tiers[tier].earned}
+              </span>
+            ) : null,
+          )}
+        </div>
+      </div>
+    </Focusable>
+  );
+}
+
+/** Profile-wide trophies: level, tier totals and every installed game with a trophy set. */
+export function TrophyOverviewPage() {
+  const { loading, scanned, total, games } = useTrophyOverview();
+  const summary = useMemo(() => summarizeTrophies(games.map((g) => g.set)), [games]);
+  const sorted = useMemo(
+    () =>
+      [...games].sort(
+        (a, b) =>
+          b.set.done / b.set.total - a.set.done / a.set.total ||
+          b.set.done - a.set.done ||
+          a.app.display_name.localeCompare(b.app.display_name),
+      ),
+    [games],
+  );
+  const level = summary.level;
+  const pct = Math.round(summary.completion * 100);
+
+  return (
+    <RoutePage className="psd-trophy-overview-page">
+      <PageHeader
+        title={t.trophies}
+        subtitle={loading ? t.trophyScanProgress(scanned, total) : t.trophyLevelLine(level.level, summary.points)}
+        icon={<MdEmojiEvents />}
+      />
+
+      <div className="psd-trophy-overview">
+        <div className="psd-trophy-total psd-trophy-level">
+          <div className="psd-trophy-level-label">{t.trophyLevelLabel}</div>
+          <div className="psd-trophy-total-pct">{t.trophyLevel(level.level)}</div>
+          <div className="psd-bar psd-trophy-total-bar">
+            <div className="psd-bar-fill" style={{ transform: `scaleX(${level.need > 0 ? level.into / level.need : 0})` }} />
+          </div>
+          <div className="psd-route-sub">{t.trophyPoints(summary.points)}</div>
+        </div>
+        <div className="psd-tier-cards">
+          {GAME_TIER_ORDER.map((tier) => (
+            <div key={tier} className={`psd-tier-card psd-tier-${tier}`}>
+              <MdEmojiEvents />
+              <div>
+                <div className="psd-tier-card-count">{summary.tiers[tier]}</div>
+                <div className="psd-tier-card-label">{tierName(tier)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="psd-trophy-overview-total">
+        <div className="psd-trophy-overview-pct">{pct}%</div>
+        <div className="psd-trophy-overview-total-body">
+          <div className="psd-route-sub">{t.trophyTotal(summary.done, summary.total)}</div>
+          <div className="psd-route-sub">{t.trophyGamesSummary(summary.completedGames, summary.games)}</div>
+        </div>
+      </div>
+
+      <h2 className="psd-section-title psd-trophy-games-title">{t.trophyGamesTitle}</h2>
+      {sorted.length === 0 ? (
+        <div className="psd-route-empty">{loading ? t.loading : t.trophyNoGames}</div>
+      ) : (
+        <Focusable className="psd-vlist psd-trophy-games" flow-children="column">
+          {sorted.map((g, i) => (
+            <GameTrophyRow key={g.app.appid} app={g.app} set={g.set} preferredFocus={i === 0} />
+          ))}
+        </Focusable>
       )}
     </RoutePage>
   );

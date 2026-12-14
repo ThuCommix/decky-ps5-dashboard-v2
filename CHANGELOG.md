@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.14.0
+
+- **Trophy overview.** A new profile-wide trophies page (from Media, Home shortcuts, Search or the hub) scans
+  installed games through the shared trophy cache and shows a trophy level with points, tier totals, overall
+  completion and every game's progress; selecting a game opens its trophy list.
+- **PS5 search.** The top-bar search opens the plugin's own search screen over the library, shortcuts and
+  friends — games and apps as tiles, matching shortcuts as cards, matching friends with chat/profile actions.
+- **Home personalization.** Pin a game to the front of the home row from its hub (the pin button), choose how
+  many tiles the recent row shows (5–20), and add up to three of your own Steam collections as extra lower rows
+  in the panel (each with a See all tile into that collection view).
+- **Richer game hub.** Friends playing the game are listed with chat on A and a See all chip that opens the
+  Friends hub filtered to that game; captures from the game appear as a horizontal strip; quick actions now
+  include Community hub, Steam achievements and Manage (Steam's app settings).
+- **Media tab is a real media home.** An Apps row lists your software entries, a Recent captures strip shows
+  the latest screenshots (with See all), and the shortcuts are grouped together with a new Trophies entry.
+- **Capture gallery actions.** Filter captures by game, delete a capture (Options in the viewer, with a
+  confirmation), copy its file path (Start), and set it as the home background (Select) — shown as a new
+  "Custom image (from Captures)" background mode that can also be cleared in the panel.
+- **Settings backup.** Copy the current settings as JSON to the clipboard from the panel, and paste/import a
+  backup back (normalized with defaults for any missing or invalid fields).
+- **Reduce motion.** A new Appearance toggle disables art crossfades, tile animations, transitions and smooth
+  scrolling in the plugin and in Steam's themed UI while active.
+- **Large libraries.** The Game Library renders in pages of 120 tiles with a "Show N more" tile instead of
+  creating hundreds of focus nodes at once, and adds a Deck Verified filter/view plus verified badges on tiles
+  when Steam exposes Deck compatibility.
+- **Tests.** `npm test` compiles and tests the pure logic (settings normalization, trophy parsing/stats,
+  duration/byte formatting, home-card scroll geometry, and that every locale has the full key set).
+
 ## 1.13.0
 
 - **Game hub.** Options (Y) on a tile, or the new round button next to Play, opens a PS5-style game page: hero

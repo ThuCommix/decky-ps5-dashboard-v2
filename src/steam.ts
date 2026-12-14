@@ -17,6 +17,8 @@ export interface App {
   size_on_disk?: string;
   review_percentage_with_bombs?: number;
   metacritic_score?: number;
+  /** Steam's Deck compatibility category when the client exposes it: 2 playable, 3 verified. */
+  deck_compatibility?: number;
 }
 
 declare const collectionStore: any;
@@ -39,6 +41,9 @@ export const GAME_ROUTE = "/ps5-dashboard/game";
 export const TROPHIES_ROUTE = "/ps5-dashboard/trophies";
 export const FRIENDS_ROUTE = "/ps5-dashboard/friends";
 export const CAPTURES_ROUTE = "/ps5-dashboard/captures";
+export const SEARCH_ROUTE = "/ps5-dashboard/search";
+/** The trophy overview shares the Trophies prefix; the router matches it exactly before `/:appid`. */
+export const TROPHY_OVERVIEW_ROUTE = TROPHIES_ROUTE;
 
 /** Opens the PS5 game hub (hero, trophies, friends, actions) instead of Steam's app page. */
 export function openGameHub(app: App) {
@@ -50,13 +55,36 @@ export function openTrophies(app: App) {
   Navigation.Navigate(`${TROPHIES_ROUTE}/${app.appid}`);
 }
 
-export function openFriends() {
+let friendsGameFilter: string | null = null;
+
+/** Opens the Friends hub, optionally narrowed to friends playing `game`. */
+export function openFriends(game?: string) {
+  // Focusable's onActivate passes its event, so a GamepadEvent sneakily reaching here as the game name
+  // used to become the filter ("Playing [object CustomEvent]") and hid every friend. Only accept strings.
+  friendsGameFilter = typeof game === "string" && game ? game : null;
   Navigation.Navigate(FRIENDS_ROUTE);
+}
+
+/** Reads and clears the one-shot game filter handed to the Friends hub by openFriends(game). */
+export function consumeFriendsFilter(): string | null {
+  const filter = friendsGameFilter;
+  friendsGameFilter = null;
+  return filter;
 }
 
 /** The PS5 capture gallery and its full-screen viewer. */
 export function openCaptures() {
   Navigation.Navigate(CAPTURES_ROUTE);
+}
+
+/** The unified PS5 search screen (library, shortcuts and friends). */
+export function openSearch() {
+  Navigation.Navigate(SEARCH_ROUTE);
+}
+
+/** The profile-wide trophy overview (level, tier totals and games with trophies). */
+export function openTrophyOverview() {
+  Navigation.Navigate(TROPHY_OVERVIEW_ROUTE);
 }
 
 /** The live app overview for an appid, or undefined when Steam doesn't know it. */
@@ -236,6 +264,24 @@ export function openGameMenu(app: App, anchor?: EventTarget | null) {
 
 export function openAchievements(app: App) {
   Navigation.Navigate(`/library/app/${app.appid}/achievements/my/individual`);
+}
+
+/** Opens Steam's own properties/settings dialog for an app, falling back to its library page. */
+export function openProperties(app: App) {
+  try {
+    if (typeof SteamClient.Apps?.OpenAppSettingsDialog === "function") {
+      SteamClient.Apps.OpenAppSettingsDialog(app.appid, "general");
+      return;
+    }
+  } catch (e) {
+    console.error("[ps5-dashboard] app settings dialog failed", e);
+  }
+  openDetails(app);
+}
+
+/** The game's Steam Community hub in Steam's browser. */
+export function openCommunityHub(app: App) {
+  Navigation.NavigateToSteamWeb(`https://steamcommunity.com/app/${app.appid}`);
 }
 
 export function openExternal(url: string) {

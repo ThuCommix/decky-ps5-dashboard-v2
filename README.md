@@ -96,7 +96,18 @@ is here; on top of it this fork adds:
 - **A capture gallery and viewer.** Media → Captures lists local screenshots and opens them full screen with
   previous/next, zoom and pan.
 - **Home row order.** The settings let you choose which of Favorites / Installed / Shortcuts appears and in what
-  order under the game info.
+  order under the game info, add your own Steam collections as extra rows, set how many tiles the top row
+  shows, and pin games to the front from their hub.
+- **PS5 search.** The top-bar search opens a unified PS5-style search over your library, shortcuts and friends.
+- **Trophy overview.** A profile-wide trophies page with a trophy level, points, tier totals, completion and
+  per-game progress; reachable from Media, Home shortcuts, Search and the hub.
+- **Richer hub and Media tab.** The game hub lists friends playing the game and its captures, and adds
+  Community hub / Steam achievements / Manage shortcuts. The Media tab shows an Apps row and recent captures.
+- **Capture actions.** Filter captures by game, delete them, copy their path, or set one as the home background.
+- **Settings backup, reduce motion.** Copy/import settings as JSON from the panel, and turn off animations and
+  smooth scrolling with Reduce motion.
+- **Large libraries.** The library pages its tiles (with a Show more tile), shows Deck Verified badges and adds
+  a Deck Verified view when Steam provides the compatibility data.
 
 ## Screenshots
 
@@ -133,8 +144,14 @@ To update, install the new ZIP the same way. Your settings are kept.
 | **Select (View) / ≡** | Any game tile | Steam's game menu: Favorites, Manage, Properties, SteamGridDB's *Change artwork…* |
 | **⋯ button** | Game info | Same game menu |
 | **Y** | Game tile | Game details page |
-| **D-pad down** | Home | Play button → info cards → Favorites, Installed, Shortcuts |
+| **D-pad down** | Home | Play button → info cards → Favorites, Installed, Shortcuts, collection rows |
 | **B** | Media, Game Library | Back to Games |
+| **Pin button** | Game hub | Pin/unpin the game at the front of the home row |
+| **Y** | Capture viewer | Zoom in/out |
+| **Options (≡)** | Capture viewer | Delete the capture (asks to confirm) |
+| **Select (View)** | Capture viewer | Set the capture as home background |
+| **Start** | Capture viewer | Copy the capture's file path |
+| **A** | Capture delete prompt | Confirm delete |
 
 ## Settings
 
@@ -155,6 +172,11 @@ Everything lives in the plugin panel in Quick Access. Settings are saved to
 | Space for the art | Free space above the recent row on Steam's own home (PS5 home screen off) | 18 vh |
 | Tile corner radius | 0–24 px | 12 px |
 | UI scale | Scales the PS5 screens, 80–160% (handy on small handhelds or large TVs) | 100% |
+| Reduce motion | Turns off art crossfades, tile animations and smooth scrolling | Off |
+| Home background | Game art, accent gradient, dark, or a custom image set from Captures | Game art |
+| Recent games on home | How many tiles the home's top row shows (pinned games included) | 10 |
+| Home rows / Home collection rows | Which built-in rows appear and in what order, and up to three of your own collections | Favorites, Installed, Shortcuts |
+| Back up settings | Copy settings JSON to the clipboard or paste a backup to import | — |
 | Control Center-style menus | Restyles the Steam menu, Quick Access and option menus | On |
 | Style Steam's library | PS5-style capsules, focus and tabs in Steam's own library; turn off for Steam's look or TabMaster | On |
 | Clean home screen | Hides What's New, Friends and Recommended on Steam's own home | Off |
@@ -206,16 +228,20 @@ git clone https://github.com/kromossomom-debug/decky-ps5-dashboard.git
 cd decky-ps5-dashboard
 npm install
 npm run build
+npm test               # pure-logic and locale-shape tests
 ./scripts/package.sh   # creates ps5-dashboard.zip
 ```
 
 ```
 src/
   index.tsx      plugin entry, Quick Access panel, route patches
-  Shell.tsx      tabs, top-right icons, Media cards
+  Shell.tsx      tabs, top-right icons, page switching
+  Media.tsx      Media tab: apps row, captures strip, shortcuts
   Ps5Home.tsx    home row, background, game info
   InfoCards.tsx  HowLongToBeat, playtime, reviews and achievement cards
   Library.tsx    Game Library grid
+  Search.tsx     unified library/shortcut/friend search
+  Trophies.tsx   per-game trophies and the profile-wide trophy overview
   theme.ts       stylesheet for Steam's own screens
   palette.ts     in-place repaint of Steam's colors
   classes.ts     runtime lookup of Steam's class modules

@@ -1,12 +1,14 @@
 import { Focusable, Navigation } from "@decky/ui";
+import { useState } from "react";
 import { MdGroup, MdMoreHoriz, MdSportsEsports } from "react-icons/md";
 
 import { FOCUSED_CLASS, useFocusHook } from "./components";
 import { FriendInfo, openFriendChat, useFriendList } from "./hooks/useFriendList";
 import { t } from "./i18n";
 import { PageHeader, RoutePage } from "./RoutePage";
+import { consumeFriendsFilter } from "./steam";
 
-function FriendRow({ friend, preferredFocus }: { friend: FriendInfo; preferredFocus?: boolean }) {
+export function FriendRow({ friend, preferredFocus }: { friend: FriendInfo; preferredFocus?: boolean }) {
   const ref = useFocusHook();
   const playing = friend.online === "in-game";
   return (
@@ -69,18 +71,45 @@ function Group({
 
 export function FriendsPage() {
   const friends = useFriendList();
+  const [filterGame, setFilterGame] = useState<string | null>(() => consumeFriendsFilter());
   const playing = friends.filter((f) => f.online === "in-game");
   const online = friends.filter((f) => f.online === "online" || f.online === "watchingbroadcast");
   const offline = friends.filter((f) => f.online === "offline");
+  const playingThisGame = filterGame ? playing.filter((f) => f.game === filterGame) : [];
 
   return (
     <RoutePage className="psd-friends-page">
       <PageHeader
         title={t.friendsTitle}
-        subtitle={t.friendsOnline(friends.filter((f) => f.online !== "offline").length)}
+        subtitle={
+          filterGame
+            ? t.friendPlaying(filterGame)
+            : t.friendsOnline(friends.filter((f) => f.online !== "offline").length)
+        }
         icon={<MdGroup />}
+        action={
+          filterGame ? (
+            <Focusable
+              className="psd-chip psd-route-action"
+              focusClassName={FOCUSED_CLASS}
+              noFocusRing
+              onActivate={() => setFilterGame(null)}
+              onOKActionDescription={t.showAllFriends}
+            >
+              {t.showAllFriends}
+            </Focusable>
+          ) : undefined
+        }
       />
-      {friends.length === 0 ? (
+      {filterGame ? (
+        playingThisGame.length === 0 ? (
+          <div className="psd-route-empty">{t.friendsNobodyPlaying}</div>
+        ) : (
+          <Focusable className="psd-vlist psd-friend-list" flow-children="column">
+            <Group title={t.friendsWhoPlay} friends={playingThisGame} start={0} />
+          </Focusable>
+        )
+      ) : friends.length === 0 ? (
         <div className="psd-route-empty">{t.friendsEmpty}</div>
       ) : (
         <Focusable className="psd-vlist psd-friend-list" flow-children="column">

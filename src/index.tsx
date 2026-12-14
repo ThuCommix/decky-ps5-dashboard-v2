@@ -6,6 +6,7 @@ import {
   PanelSection,
   PanelSectionRow,
   SliderField,
+  TextField,
   ToggleField,
   staticClasses,
   useParams,
@@ -14,23 +15,31 @@ import { useState } from "react";
 import { FaCoffee, FaPlaystation } from "react-icons/fa";
 
 import { resolveClasses, ResolvedClasses } from "./classes";
+import { copyText } from "./clipboard";
 import { Fallback } from "./components";
 import { CapturesPage } from "./Captures";
 import { FriendsPage } from "./Friends";
 import { GameHubPage } from "./GameHub";
+import { useSettings } from "./hooks/useSettings";
 import { locale, t } from "./i18n";
 import { applyCss, removeCss } from "./injector";
+import { SearchPage } from "./Search";
 import {
   ACCENTS,
   BackgroundMode,
   HOME_ROW_IDS,
+  MAX_COLLECTION_ROWS,
+  MAX_RECENT_COUNT,
+  MIN_RECENT_COUNT,
   accentColor,
   DEFAULT_SETTINGS,
   FocusStyle,
   HomeRowSlot,
   Settings,
+  setCollectionRowSlot,
   setCurrentSettings,
   setHomeRowSlot,
+  setSettingsUpdater,
   withDefaults,
 } from "./settings";
 import {
@@ -38,12 +47,15 @@ import {
   FRIENDS_ROUTE,
   GAME_ROUTE,
   LIBRARY_ROUTE,
+  SEARCH_ROUTE,
   TROPHIES_ROUTE,
+  TROPHY_OVERVIEW_ROUTE,
   openDonate,
+  userCollections,
 } from "./steam";
 import { buildCss } from "./theme";
 import { Ps5Shell } from "./Shell";
-import { TrophiesPage } from "./Trophies";
+import { TrophiesPage, TrophyOverviewPage } from "./Trophies";
 
 /** Shown in the panel so you can tell which build Steam has loaded. Kept in sync with package.json by scripts/package.sh. */
 const VERSION = "1.13.0";
@@ -73,8 +85,10 @@ function useRouteAppId(): number {
 }
 const GameRoute = () => <Ps5Shell page={<GameHubPage appid={useRouteAppId()} />} />;
 const TrophiesRoute = () => <Ps5Shell page={<TrophiesPage appid={useRouteAppId()} />} />;
+const TrophyOverviewRoute = () => <Ps5Shell page={<TrophyOverviewPage />} />;
 const FriendsRoute = () => <Ps5Shell page={<FriendsPage />} />;
 const CapturesRoute = () => <Ps5Shell page={<CapturesPage />} />;
+const SearchRoute = () => <Ps5Shell page={<SearchPage />} />;
 type RoutePatch = Parameters<typeof routerHook.addPatch>[1];
 let homePatch: RoutePatch | undefined;
 
@@ -129,29 +143,6 @@ function update(patch: Partial<Settings>) {
   setSettings(settings).catch((e) => console.error("[ps5-dashboard] save failed", e));
 }
 
-/** Writes text to the clipboard, with the old execCommand path for clients without the async API. */
-function copyText(text: string): Promise<void> {
-  const legacy = () =>
-    new Promise<void>((resolve, reject) => {
-      try {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        area.remove();
-        resolve();
-      } catch (e) {
-        reject(e);
-      }
-    });
-  // The async API can exist but still reject (permissions, no user gesture); fall back rather than
-  // silently failing, since this is the button users press when something is broken.
-  return navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).catch(legacy) : legacy();
-}
-
 /**
  * The support screen: which of Steam's class modules the current client let us find, plus a copyable
  * dump. A Steam update that renames modules is the main way this plugin breaks, and `missing` makes
@@ -196,10 +187,29 @@ function Diagnostics({ settings }: { settings: Settings }) {
 }
 
 function Content() {
-  const [st, setSt] = useState<Settings>(settings);
-  const change = (patch: Partial<Settings>) => {
-    update(patch);
-    setSt(settings);
+  const st = useSettings();
+  const [importText, setImportText] = useState("");
+  const change = (patch: Partial<Settings>) => update(patch);
+  const collections = userCollections();
+
+  const exportSettings = () => {
+    copyText(JSON.stringify(st, null, 2))
+      .then(() => toaster.toast({ title: t.settingsExported, body: `PS5 Dashboard v${VERSION}` }))
+      .catch((e) => console.error("[ps5-dashboard] export settings failed", e));
+  };
+
+  const importSettings = () => {
+    try {
+      const parsed = JSON.parse(importText);
+      const raw = parsed && typeof parsed === "object" && "settings" in parsed ? parsed.settings : parsed;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("not a settings object");
+      update(withDefaults(raw as Partial<Settings>));
+      setImportText("");
+      toaster.toast({ title: t.settingsImported, body: `PS5 Dashboard v${VERSION}` });
+    } catch (e) {
+      console.error("[ps5-dashboard] import settings failed", e);
+      toaster.toast({ title: t.settingsImportInvalid, body: t.backupSection });
+    }
   };
 
   return (
@@ -279,11 +289,22 @@ function Content() {
               { data: "art", label: t.bgArt },
               { data: "gradient", label: t.bgGradient },
               { data: "dark", label: t.bgDark },
+              { data: "image", label: t.bgImage },
             ]}
             selectedOption={st.background}
             onChange={(o) => change({ background: o.data as BackgroundMode })}
           />
         </PanelSectionRow>
+        {st.backgroundImage && (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              onClick={() => change({ background: st.background === "image" ? "art" : st.background, backgroundImage: "" })}
+            >
+              {t.clearBackgroundImage}
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
         <PanelSectionRow>
           <DropdownItem
             label={t.focusLabel}
@@ -333,6 +354,14 @@ function Content() {
             onChange={(uiScale) => change({ uiScale })}
           />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField
+            label={t.reduceMotionLabel}
+            description={t.reduceMotionDesc}
+            checked={st.reduceMotion}
+            onChange={(reduceMotion) => change({ reduceMotion })}
+          />
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title={t.topBarSection}>
@@ -371,6 +400,18 @@ function Content() {
       </PanelSection>
 
       <PanelSection title={t.homeRowsSection}>
+        <PanelSectionRow>
+          <SliderField
+            label={t.recentCountLabel}
+            description={t.recentCountDesc}
+            value={st.recentCount}
+            min={MIN_RECENT_COUNT}
+            max={MAX_RECENT_COUNT}
+            step={1}
+            showValue
+            onChange={(recentCount) => change({ recentCount })}
+          />
+        </PanelSectionRow>
         {[0, 1, 2].map((slot) => (
           <PanelSectionRow key={slot}>
             <DropdownItem
@@ -385,6 +426,30 @@ function Content() {
               ]}
               selectedOption={st.homeRows[slot] ?? "none"}
               onChange={(o) => change({ homeRows: setHomeRowSlot(st.homeRows, slot, o.data as HomeRowSlot) })}
+            />
+          </PanelSectionRow>
+        ))}
+      </PanelSection>
+
+      <PanelSection title={t.collectionRowsSection}>
+        {Array.from({ length: MAX_COLLECTION_ROWS }, (_, slot) => (
+          <PanelSectionRow key={slot}>
+            <DropdownItem
+              label={t.collectionRowSlot(slot + 1)}
+              rgOptions={[
+                { data: "none", label: t.homeRowHidden },
+                ...collections.map((c) => ({ data: c.id, label: c.name })),
+              ]}
+              selectedOption={st.homeCollectionRows[slot] ?? "none"}
+              onChange={(o) =>
+                change({
+                  homeCollectionRows: setCollectionRowSlot(
+                    st.homeCollectionRows,
+                    slot,
+                    o.data === "none" ? null : String(o.data),
+                  ),
+                })
+              }
             />
           </PanelSectionRow>
         ))}
@@ -445,6 +510,26 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
 
+      <PanelSection title={t.backupSection}>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={exportSettings}>
+            {t.exportSettings}
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <TextField
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder={t.importSettingsPlaceholder}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={importSettings}>
+            {t.importSettings}
+          </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+
       <Diagnostics settings={st} />
 
       <PanelSection title={t.supportSection}>
@@ -470,11 +555,14 @@ function Content() {
 
 export default definePlugin(() => {
   unloaded = false;
+  setSettingsUpdater(update);
   routerHook.addRoute(LIBRARY_ROUTE, LibraryRoute, { exact: true });
   routerHook.addRoute(`${GAME_ROUTE}/:appid`, GameRoute);
+  routerHook.addRoute(TROPHY_OVERVIEW_ROUTE, TrophyOverviewRoute, { exact: true });
   routerHook.addRoute(`${TROPHIES_ROUTE}/:appid`, TrophiesRoute);
   routerHook.addRoute(FRIENDS_ROUTE, FriendsRoute, { exact: true });
   routerHook.addRoute(CAPTURES_ROUTE, CapturesRoute, { exact: true });
+  routerHook.addRoute(SEARCH_ROUTE, SearchRoute, { exact: true });
   startClassRetry();
   // Render only once stored settings are in, so a disabled theme never flashes on at boot.
   getSettings()
@@ -495,9 +583,11 @@ export default definePlugin(() => {
       syncHomePatch();
       routerHook.removeRoute(LIBRARY_ROUTE);
       routerHook.removeRoute(`${GAME_ROUTE}/:appid`);
+      routerHook.removeRoute(TROPHY_OVERVIEW_ROUTE);
       routerHook.removeRoute(`${TROPHIES_ROUTE}/:appid`);
       routerHook.removeRoute(FRIENDS_ROUTE);
       routerHook.removeRoute(CAPTURES_ROUTE);
+      routerHook.removeRoute(SEARCH_ROUTE);
       removeCss();
     },
   };

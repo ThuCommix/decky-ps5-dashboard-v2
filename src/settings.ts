@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 
-export type BackgroundMode = "art" | "gradient" | "dark";
+export type BackgroundMode = "art" | "gradient" | "dark" | "image";
 export type FocusStyle = "white" | "accent";
 
 /** The rows under the game info, in the order the PS5 home would show them. */
@@ -51,6 +51,16 @@ export interface Settings {
   topFriends: boolean;
   /** Rows shown under the home game info, in order. A row left out is hidden. */
   homeRows: HomeRowId[];
+  /** How many tiles the home's top row shows (pinned games included). */
+  recentCount: number;
+  /** Appids pinned to the front of the home row, in pin order. */
+  pinnedApps: number[];
+  /** User collection ids shown as extra lower rows on Home, in slot order. */
+  homeCollectionRows: string[];
+  /** Disable plugin animations, crossfades and smooth scrolling. */
+  reduceMotion: boolean;
+  /** Custom home background image (a capture URL) when `background` is "image". */
+  backgroundImage: string;
 }
 
 /** PlayStation blues plus the DualSense / console cover colors. */
@@ -90,7 +100,16 @@ export const DEFAULT_SETTINGS: Settings = {
   topNotifications: true,
   topFriends: true,
   homeRows: [...HOME_ROW_IDS],
+  recentCount: 10,
+  pinnedApps: [],
+  homeCollectionRows: [],
+  reduceMotion: false,
+  backgroundImage: "",
 };
+
+export const MIN_RECENT_COUNT = 5;
+export const MAX_RECENT_COUNT = 20;
+export const MAX_COLLECTION_ROWS = 3;
 
 /** Drops unknown/duplicate entries from a stored row list, keeping the saved order. */
 export function normalizeHomeRows(value: unknown): HomeRowId[] {
@@ -100,6 +119,48 @@ export function normalizeHomeRows(value: unknown): HomeRowId[] {
     if (HOME_ROW_IDS.includes(id as HomeRowId) && !out.includes(id as HomeRowId)) out.push(id as HomeRowId);
   }
   return out;
+}
+
+function uniqueStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string" && item && !out.includes(item)) out.push(item);
+  }
+  return out;
+}
+
+export function normalizeCollectionRows(value: unknown): string[] {
+  return uniqueStrings(value).slice(0, MAX_COLLECTION_ROWS);
+}
+
+export function normalizePinnedApps(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const out: number[] = [];
+  for (const item of value) {
+    const appid = Number(item);
+    if (Number.isInteger(appid) && appid > 0 && !out.includes(appid)) out.push(appid);
+  }
+  return out;
+}
+
+export function normalizeRecentCount(value: unknown): number {
+  if (value === null || value === undefined || value === "") return DEFAULT_SETTINGS.recentCount;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_SETTINGS.recentCount;
+  return Math.max(MIN_RECENT_COUNT, Math.min(MAX_RECENT_COUNT, Math.round(n)));
+}
+
+/** Puts `value` in slot `slot` of the custom collection row list, or removes it when null/empty. */
+export function setCollectionRowSlot(rows: string[], slot: number, value: string | null): string[] {
+  const next = rows.filter((id, i) => i !== slot && id !== value);
+  if (value) next.splice(Math.min(slot, next.length), 0, value);
+  return next.slice(0, MAX_COLLECTION_ROWS);
+}
+
+/** Adds or removes an appid from the pinned list, keeping pin order. */
+export function togglePinnedApp(pinned: number[], appid: number): number[] {
+  return pinned.includes(appid) ? pinned.filter((id) => id !== appid) : [...pinned, appid];
 }
 
 /**
@@ -120,6 +181,13 @@ export function accentColor(id: string): string {
 export function withDefaults(stored: Partial<Settings> | null | undefined): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
   merged.homeRows = normalizeHomeRows(merged.homeRows);
+  merged.recentCount = normalizeRecentCount(merged.recentCount);
+  merged.pinnedApps = normalizePinnedApps(merged.pinnedApps);
+  merged.homeCollectionRows = normalizeCollectionRows(merged.homeCollectionRows);
+  merged.reduceMotion = !!merged.reduceMotion;
+  merged.backgroundImage = typeof merged.backgroundImage === "string" ? merged.backgroundImage : "";
+  if (!["art", "gradient", "dark", "image"].includes(merged.background)) merged.background = DEFAULT_SETTINGS.background;
+  if (merged.background === "image" && !merged.backgroundImage) merged.background = DEFAULT_SETTINGS.background;
   return merged;
 }
 
@@ -143,4 +211,16 @@ export function subscribeSettings(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** The entry point registers the real saver here, so screens can change a setting too. */
+let updater: ((patch: Partial<Settings>) => void) | null = null;
+
+export function setSettingsUpdater(fn: (patch: Partial<Settings>) => void) {
+  updater = fn;
+}
+
+/** Applies a partial settings change and persists it through the plugin entry point. */
+export function updateSettings(patch: Partial<Settings>) {
+  updater?.(patch);
 }
